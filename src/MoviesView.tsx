@@ -39,6 +39,8 @@ export function MoviesView({ career, update, openCalendar }: Props) {
       <article className="movie-card" key={role.id}>
         <h3>{role.production}</h3>
         <p>Role <strong>{role.role}</strong></p>
+        {role.historical && <p><a href={`https://www.imdb.com/title/${role.historical.imdb}/mediaindex/`}
+          target="_blank" rel="noreferrer">View posters and photos on IMDb</a></p>}
         <dl className="movie-status">
           <div><dt>Movie status</dt><dd>{movieStatus}</dd></div>
           <div><dt>Actor status</dt><dd>{actorStatus}</dd></div>

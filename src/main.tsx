@@ -4,14 +4,16 @@ import { ArrowDownToLine, ArrowRight, ArrowUpFromLine, CalendarDays, Clapperboar
 import { AgentPortrait } from './AgentPortrait.tsx';
 import { actingBookCap, bookStudyGain, buyLibraryPass, canReadBorrowedBook, checkOutActingBook,
   isAtLibrary, libraryPassPrice, makeResumeValue, resumeValue } from './acting-development.ts';
-import { dayJobAt, dayJobRole, leaveDayJob, recordEmployer, shiftBlock, shiftPay, takeDayJob, type MappedEmployer } from './day-jobs.ts';
+import { dayJobAt, dayJobRole, leaveDayJob, recordEmployer, shiftBlock, shiftPay, takeDayJob } from './day-jobs.ts';
 import { CalendarView } from './CalendarView.tsx';
 import { MoviesView } from './MoviesView.tsx';
 import { ManagerDialogue } from './ManagerDialogue.tsx';
 import { monthlyRent, payOverdueRent } from './game-calendar.ts';
+import { ResumeRating } from './ResumeRating.tsx';
 import { RepresentationPanel } from './RepresentationPanel.tsx';
 import { agencyById, canSignAgency, hasStaff } from './representation.ts';
 import { CharacterOverview } from './CharacterOverview.tsx';
+import { knownPlaceAt, type EverydayPlace } from './everyday-places.ts';
 import { WorldMap } from './WorldMap.tsx';
 import { cities, type CityId } from './cities.ts';
 import { channels, companies, devices, type Role } from './career-data.ts';
@@ -109,14 +111,18 @@ function Game() {
     setDestination(place);
     requestAnimationFrame(() => planner.current?.scrollIntoView({ block: 'nearest' }));
   }, []);
-  const selectWaypoint = useCallback((point: Coordinates, venue?: Omit<MappedEmployer, 'coordinates'>) => {
-    setDestination(point);
-    if (venue) setCareer(current => {
-      if (!current) return current;
-      if (venue.kind === 'grocery') return recordGrocery(current, point, venue.name);
-      return recordEmployer(current, { ...venue, coordinates: point });
-    });
+  const discoverVenues = useCallback((venues: EverydayPlace[]) => {
+    setCareer(current => venues.reduce((next, venue) => {
+      if (!next) return next;
+      if (venue.kind === 'grocery') return recordGrocery(next, venue.coordinates, venue.name);
+      return recordEmployer(next, venue);
+    }, current));
   }, []);
+  const selectWaypoint = useCallback((point: Coordinates, venue?: EverydayPlace) => {
+    setDestination(point);
+    if (venue) discoverVenues([venue]);
+    requestAnimationFrame(() => planner.current?.scrollIntoView({ block: 'nearest' }));
+  }, [discoverVenues]);
   function planVisit(place: PlaceId) {
     update(current => discover(current, place));
     selectPlace(place);
@@ -151,7 +157,8 @@ function Game() {
   const trainAvailable = !!career && !!target && !!tripPlan(career.city, career.location, target, 'train');
   const selectedTransport = transport === 'bus' && !busAvailable || transport === 'train' && !trainAvailable ? 'walk' : transport;
   const activeTransport = journey?.method ?? selectedTransport;
-  const requiresRoute = !!career && !!target && needsStreetRoute(career.location, target);
+  const transit = activeTransport === 'bus' || activeTransport === 'train';
+  const requiresRoute = !!career && !!target && (transit || needsStreetRoute(career.location, target));
   const routeCity = career?.city;
   const routeFrom = career?.location;
   const offlinePlan = useMemo(() => routeCity && routeFrom && target
@@ -173,22 +180,31 @@ function Game() {
   const showLine = !requiresRoute || !!journey || !!currentEstimate?.plan;
   const line = useMemo(() => plan && showLine ? journeyLine(plan) : null, [plan, showLine]);
 
-  async function getEstimate() {
+  const getEstimate = useCallback(async () => {
     if (!offlinePlan) return;
     const request = ++estimateRequest.current;
     setEstimate({ key: estimateKey, status: 'loading' });
     try {
-      const updated = await streetEstimate(offlinePlan, activeTransport);
+      const updated = await streetEstimate(offlinePlan);
       if (request === estimateRequest.current) setEstimate({ key: estimateKey, status: 'ready', plan: updated });
     } catch {
       if (request === estimateRequest.current) setEstimate({ key: estimateKey, status: 'failed' });
     }
-  }
+  }, [offlinePlan, estimateKey]);
+  useEffect(() => {
+    if (!offlinePlan || journey || !navigator.onLine || currentEstimate) return;
+    const timer = setTimeout(() => void getEstimate(), 200);
+    return () => clearTimeout(timer);
+  }, [offlinePlan, journey, currentEstimate, getEstimate]);
   const busy = !!journey || !!activity;
   const grocery = career && groceryAt(career);
   const localJob = career && dayJobAt(career);
-  const targetGrocery = Array.isArray(target) ? career?.mappedGroceries.find(store =>
-    store.coordinates[0] === target[0] && store.coordinates[1] === target[1])?.name : undefined;
+  const venues = useMemo((): EverydayPlace[] => [
+    ...(career?.mappedEmployers ?? []),
+    ...(career?.mappedGroceries ?? []).map(store => ({ ...store, kind: 'grocery' as const })),
+  ], [career?.mappedEmployers, career?.mappedGroceries]);
+  const targetVenue = target && knownPlaceAt(venues, target);
+  const localVenue = career && knownPlaceAt(venues, career.location);
   const signedAgent = career?.agentAgreement ? agencyById(career.agentAgreement) : undefined;
   const currentRoles = career ? availableRoles(career) : [];
   const agentLeads = career ? career.agentLeadIds
@@ -256,15 +272,15 @@ function Game() {
         <div className="page-heading"><div><h1>Career map</h1><p>Click the map to plan a trip.</p></div>
           <div className="location-status"><div className="location-icon"><MapPin size={17} /></div><div>
             <small>{journey ? 'IN TRANSIT' : 'YOUR LOCATION'}</small>
-            <strong>{journey ? targetGrocery ?? placeName(career.city, journey.destination) : career.location === 'home' ? city.neighborhood : grocery ?? localJob?.name ?? placeName(career.city, career.location)}</strong>
+            <strong>{journey ? targetVenue?.name ?? placeName(career.city, journey.destination) : career.location === 'home' ? city.neighborhood : localVenue?.name ?? grocery ?? localJob?.name ?? placeName(career.city, career.location)}</strong>
           </div></div>
         </div>
         <div className="workspace">
           <WorldMap key={career.city} cityId={career.city} location={career.location}
-            discovered={career.discovered} journey={journey ?? null} plan={showLine ? plan : null} line={line}
+            discovered={career.discovered} venues={venues} onDiscover={discoverVenues} journey={journey ?? null} plan={showLine ? plan : null} line={line}
             waypoint={Array.isArray(target) ? target : null} onSelect={selectPlace} onWaypoint={selectWaypoint} />
           {target && <section className="assignment trip-planner assignment-body" ref={planner} aria-label="Trip planner">
-                <strong>{targetGrocery ?? placeName(career.city, target)}</strong>
+                <strong>{targetVenue?.name ?? placeName(career.city, target)}</strong>
                 <small>{placeAddress(career.city, target) ?? 'Game location'}</small>
                 {activeLeg && journey && plan ? <>
                   <p role="status">{legName(activeLeg)} · {duration(activeLeg.seconds - journey.elapsed)} left</p>
@@ -275,16 +291,16 @@ function Game() {
                   </select></label>
                   {(!requiresRoute || currentEstimate?.plan) && <small>{duration(plan.seconds)} · {money(plan.fare)}</small>}
                   <small>{currentEstimate?.status === 'ready'
-                    ? <><a href={routingProvider} target="_blank" rel="noreferrer">FOSSGIS / OpenStreetMap</a> street estimate{activeTransport === 'taxi' && ' for the ride'}</>
-                    : activeTransport === 'bus' || activeTransport === 'train'
-                      ? 'Agency route and stops · Estimated timings'
+                    ? <><a href={routingProvider} target="_blank" rel="noreferrer">FOSSGIS / OpenStreetMap</a> street estimate{transit && ' for walking legs'}</>
+                    : transit
+                      ? 'Agency route and stops · Street routing required for access on foot'
                       : requiresRoute ? 'Online street routing is required for waypoints.' : 'Offline street estimate'}</small>
                   {transitDirections && <small><a href={transitDirections} target="_blank" rel="noreferrer">Compare current transit directions</a></small>}
-                  {(activeTransport === 'walk' || activeTransport === 'taxi') && currentEstimate?.status !== 'ready' &&
+                  {currentEstimate?.status !== 'ready' &&
                     <button className="text-button" disabled={busy || currentEstimate?.status === 'loading'} onClick={() => void getEstimate()}>
                       {currentEstimate?.status === 'loading' ? 'Checking street route…' : 'Get online street estimate'}</button>}
                   {currentEstimate?.status === 'failed' && <small role="status">Street estimate unavailable.{!requiresRoute && ' You can use the offline route.'}</small>}
-                  <button className="primary full" disabled={busy || requiresRoute && !currentEstimate?.plan || career.cash < plan.fare}
+                  <button className="primary full" disabled={busy || currentEstimate?.status === 'loading' || requiresRoute && !currentEstimate?.plan || career.cash < plan.fare}
                     onClick={() => { update(c => startJourney(c, target, selectedTransport, rawPlan ?? undefined)); setPaused(false); }}>Start trip</button>
                 </> : <small>You are here.</small>}
                 {plan && showLine && <ol className="trip-legs">{plan.legs.map((leg, index) =>
@@ -294,14 +310,14 @@ function Game() {
           {!journey && <section className="assignment location-panel" aria-label="Current location">
             <div className="assignment-top"><MapPin size={16} /><span>CURRENT LOCATION</span></div>
             <div className="assignment-body">
-              <h2>{grocery ?? localJob?.name ?? placeName(career.city, career.location)}</h2>
+              <h2>{localVenue?.name ?? grocery ?? localJob?.name ?? placeName(career.city, career.location)}</h2>
               {placeAddress(career.city, career.location) && <p className="action-note">{placeAddress(career.city, career.location)}</p>}
               {activity && <p className="action-note" role="status">{activities[activity.id].label} · {duration(activity.remaining)} left</p>}
               <div className="location-options">
                 {typeof career.location !== 'string' && <button className="secondary" disabled={busy} onClick={() => selectPlace('home')}>Plan trip home</button>}
                 {career.location === 'home' && <>
 
-                  <button className="secondary" disabled={busy} onClick={() => doWork('rest')}>Sleep</button>
+                  <button className="secondary" disabled={busy} onClick={() => doWork('rest')}>Sleep until rested</button>
                   <button className="secondary" disabled={busy || career.foodStock < mealStockCost} onClick={() => doWork('eat')}>
                     Eat a meal · {money(mealStockCost)} from food stock</button>
                   {career.computer && !career.internet && <button className="secondary" disabled={busy || career.cash < 1800} onClick={() => doWork('internet')}>Set up dial-up access · $18</button>}
@@ -392,7 +408,8 @@ function Game() {
               {career.location === 'copy' && <section className="location-service" aria-label="Résumé desk">
                 <h3>Résumé desk</h3>
                 <p className="action-note">Playtest · {career.portfolio.resume ? `Current ${resumeValue(career)} / 100 · ` : ''}If written now ${makeResumeValue(career)} / 100</p>
-                <button className="secondary" disabled={busy || career.portfolio.resume && resumeValue(career) >= makeResumeValue(career)}
+                {career.portfolio.resume && <ResumeRating value={resumeValue(career)} />}
+                <button className="secondary" disabled={busy}
                   onClick={() => doWork('resume')}>{career.portfolio.resume ? 'Update résumé' : 'Write a résumé'}</button>
               </section>}
               {career.location === 'post' && (() => {
@@ -471,6 +488,7 @@ function Game() {
                     ['Résumé', career.portfolio.resume], ['Professional headshots', career.portfolio.headshot],
                     ['Acting training', career.portfolio.training], ['Showreel', career.portfolio.reel],
                   ] as const).map(([label, earned]) => <div key={label}><dt>{label}</dt><dd>{earned ? 'Completed' : 'Pending'}</dd></div>)}
+                  {career.portfolio.resume && <div><dt>Résumé rating</dt><dd><ResumeRating value={resumeValue(career)} /></dd></div>}
                   {career.portfolio.resume && <div><dt>Résumé value · Playtest</dt><dd>{resumeValue(career)} / 100</dd></div>}
                   <div><dt>Screen and stage credits</dt><dd>{career.portfolio.credits}</dd></div>
                 </dl>

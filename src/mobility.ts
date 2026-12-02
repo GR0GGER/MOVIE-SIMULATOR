@@ -106,6 +106,7 @@ export type Leg = {
   path: Coordinates[];
   label?: string;
   routed?: boolean;
+  streetAccess?: [number, number];
   marker?: Coordinates;
 };
 
@@ -139,15 +140,15 @@ function subwayPlan(city: CityId, from: PlaceId, to: PlaceId) {
   });
   const [first, second] = lines;
   const [entry, exitTransfer, entryTransfer, exit] = entrances;
-  const legs = [
-    walk([placePosition(city, from), entry, first[0]], 'Walk to the subway'),
+  const legs: Leg[] = [
+    { ...walk([placePosition(city, from), entry, first[0]], 'Walk to the subway'), streetAccess: [0, 1] },
     wait(first[0], entry, stations[0]),
     rail(first, services[0]),
-    walk([first[first.length - 1], exitTransfer, entryTransfer, second[0]], 'Walk to transfer station', stations[2]),
+    { ...walk([first[first.length - 1], exitTransfer, entryTransfer, second[0]], 'Walk to transfer station', stations[2]), streetAccess: [1, 2] },
     wait(second[0], entryTransfer, stations[2]),
     rail(second, services[1]),
     { ...walk([second[second.length - 1], exit, placePosition(city, to)], 'Walk from the subway', stations[3]),
-      phase: 'egress' as const, marker: exit },
+      phase: 'egress' as const, marker: exit, streetAccess: [1, 2] },
   ];
   return { legs, fare: 550, seconds: legs.reduce((total, leg) => total + leg.seconds, 0) };
 }
@@ -201,7 +202,6 @@ export function tripPlan(city: CityId, from: Destination, destination: Destinati
     const a = placePosition(city, from);
     const b = placePosition(city, destination);
     const distance = distanceKm([a, b]);
-    if (distance < .005) return null;
     const legs: Leg[] = [];
     if (method === 'taxi') legs.push({ mode: 'wait', seconds: 180, path: [a], stop: 'Taxi pickup' });
     legs.push({ mode: method, seconds: Math.max(1, Math.ceil(distance * (method === 'walk' ? 750 : 129))), path: [a, b] });

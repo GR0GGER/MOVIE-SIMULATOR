@@ -13,7 +13,7 @@ const jobRoles = {
 
 export type DayJobKind = keyof typeof jobRoles;
 export type DayJob = { location: Destination; name: string; kind: DayJobKind };
-export type MappedEmployer = { coordinates: Coordinates; name: string; kind: DayJobKind };
+export type MappedEmployer = { coordinates: Coordinates; name: string; kind: DayJobKind | 'nightclub' };
 
 export const shiftStart = 9 * 60;
 export const shiftEnd = 17 * 60;
@@ -44,7 +44,7 @@ export function dayJobAt(c: Career): DayJob | null {
   if (location === 'grocery') return { location, name: 'Neighborhood grocery', kind: 'grocery' };
   if (location === 'shop') return { location, name: 'Electronics shop', kind: 'shop' };
   const employer = c.mappedEmployers.find(entry => sameDestination(entry.coordinates, location));
-  if (employer) return { location, name: employer.name, kind: employer.kind };
+  if (employer && employer.kind !== 'nightclub') return { location, name: employer.name, kind: employer.kind };
   const grocery = c.mappedGroceries.find(entry => sameDestination(entry.coordinates, location));
   return grocery ? { location, name: grocery.name, kind: 'grocery' } : null;
 }
@@ -69,7 +69,7 @@ export function shiftBlock(c: Career) {
 
 export function recordEmployer(c: Career, employer: MappedEmployer): Career {
   if (c.mappedEmployers.some(entry => sameDestination(entry.coordinates, employer.coordinates))) return c;
-  const name = employer.name.trim().slice(0, 100) || jobRoles[employer.kind];
+  const name = employer.name.trim().slice(0, 100) || (employer.kind === 'nightclub' ? 'Nightclub' : jobRoles[employer.kind]);
   return { ...c, mappedEmployers: [...c.mappedEmployers, { ...employer, name }] };
 }
 
@@ -78,5 +78,5 @@ export function validDayJob(c: Career) {
     && Object.hasOwn(jobRoles, c.dayJob.kind))
     && Array.isArray(c.mappedEmployers) && c.mappedEmployers.every(entry => entry
       && Array.isArray(entry.coordinates) && isDestination(entry.coordinates) && typeof entry.name === 'string'
-      && Object.hasOwn(jobRoles, entry.kind));
+      && (entry.kind === 'nightclub' || Object.hasOwn(jobRoles, entry.kind)));
 }

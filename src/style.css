@@ -254,3 +254,18 @@ button:disabled { opacity: .53; cursor: default; }
 .movie-card ol { list-style: none; padding: 0; margin-bottom: 0; }
 .movie-card li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.2rem 0.75rem; padding: 0.25rem 0; font-size: 0.85rem; }
 .movie-card [aria-current="step"] { font-weight: 700; }
+
+.resume-rating { display: inline-flex; gap: .45rem; align-items: center; flex-wrap: wrap; }
+.rating-stars { position: relative; display: inline-flex; color: var(--muted); }
+.rating-fill { position: absolute; inset: 0 auto 0 0; display: flex; overflow: hidden; color: #edcc77; }
+.rating-fill svg { flex: 0 0 14px; }
+
+.pin-current .pin-square { outline: 3px solid #e0ffce; outline-offset: 3px; box-shadow: 0 0 0 7px #34503e; }
+.pin-current .pin-caption { color: #e0ffce; }
+.player-pin[data-mode=stationary] { box-shadow: 0 0 0 7px #c3eba570, 0 1px 10px #0e130d; }
+.map-key { position: absolute; z-index: 3; left: 12px; bottom: 40px; border-radius: 6px; background: #171f23; color: #f0f3e9; padding: 6px 9px; font-size: 12px; }
+.map-key summary { cursor: pointer; }
+.map-key dl { margin: 4px 0 0; }
+.map-key dl div { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+.map-key dd { margin: 0; }
+.map-key dt:not(.transit) { border-radius: 50%; width: 15px; text-align: center; color: #242923; background: #f4f3ea; }

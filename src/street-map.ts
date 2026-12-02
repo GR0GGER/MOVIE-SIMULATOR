@@ -1,8 +1,12 @@
+import { everydayKinds } from './everyday-places.ts';
 import type { LayerSpecification, Map } from 'maplibre-gl';
 
 export const streetSource = 'osm-streets';
 const host = 'https://tiles.openfreemap.org';
 export const streetGlyphs = `${host}/fonts/{fontstack}/{range}.pbf`;
+
+const lettersBySubclass = Object.fromEntries(Object.values(everydayKinds)
+  .flatMap(place => place.subclasses.map(subclass => [subclass, place.letter])));
 
 const streetLayers: LayerSpecification[] = [
   {
@@ -43,7 +47,7 @@ const streetLayers: LayerSpecification[] = [
   {
     id: 'everyday-places', type: 'circle', source: streetSource, 'source-layer': 'poi', minzoom: 14,
     filter: ['match', ['get', 'subclass'],
-      ['cafe', 'restaurant', 'fast_food', 'hairdresser', 'beauty', 'fitness_centre', 'gym', 'nightclub', 'supermarket', 'convenience', 'grocery', 'greengrocer'],
+      Object.values(everydayKinds).flatMap(place => place.subclasses),
       true, false],
     paint: { 'circle-color': '#f4f3ea', 'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, 3.5, 16, 6],
       'circle-stroke-color': '#474c46', 'circle-stroke-width': 1.4 },
@@ -51,9 +55,7 @@ const streetLayers: LayerSpecification[] = [
   {
     id: 'everyday-symbols', type: 'symbol', source: streetSource, 'source-layer': 'poi', minzoom: 16,
     layout: {
-      'text-field': ['match', ['get', 'subclass'],
-        'cafe', 'C', ['restaurant', 'fast_food'], 'R', ['hairdresser', 'beauty'], 'H',
-        ['fitness_centre', 'gym'], 'G', 'nightclub', 'N', ['supermarket', 'convenience', 'grocery', 'greengrocer'], 'S', ''],
+      'text-field': ['coalesce', ['get', ['get', 'subclass'], ['literal', lettersBySubclass]], ''],
       'text-font': ['Noto Sans Regular'], 'text-size': 8, 'text-allow-overlap': true,
     },
     paint: { 'text-color': '#283126' },

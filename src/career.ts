@@ -281,7 +281,7 @@ export function startActivity(c: Career, id: ActivityId, options: { role?: strin
   if (c.journey || c.activity || id === 'dayShift' && shiftBlock(c)) return c;
   if (id === 'eat' && c.foodStock < mealStockCost || (id === 'audition' || id === 'agencyMeeting') && isExhausted(c)) return c;
   if (id === 'headshot' && c.portfolio.headshot || id === 'training' && c.character.acting >= 100
-    || id === 'resume' && c.portfolio.resume && resumeValue(c) >= makeResumeValue(c) || id === 'computer' && c.computer
+    || id === 'computer' && c.computer
     || id === 'mobile' && (c.mobile || c.year < 2000) || id === 'legalReview' && c.legalBrief) return c;
   const activity = activities[id];
   if (activity.place && c.location !== activity.place) return c;
@@ -304,6 +304,7 @@ export function startActivity(c: Career, id: ActivityId, options: { role?: strin
     : id === 'audition' ? Math.max(0, c.appointment!.when * 60 - (c.minute * 60 + c.second)) + 720
     : id === 'dayShift' ? (shiftEnd - c.minute % day) * 60 - c.second
     : activity.seconds;
+  if (id === 'rest') return skipSleep(c, seconds);
   return { ...changeBalance(c, -activity.price, activity.label), foodStock: c.foodStock - (id === 'eat' ? mealStockCost : 0), activity: { id, remaining: seconds, ...options } };
 }
 
@@ -341,12 +342,22 @@ function finishActivity(c: Career, activity: Activity): Career {
   }
 }
 
+function skipSleep(c: Career, seconds: number): Career {
+  const end = c.second + seconds;
+  const minutes = Math.floor(end / 60);
+  let next = c;
+  for (let elapsed = 0; elapsed < minutes; elapsed++) next = renewStaff(advance(next, 1));
+  const hunger = Math.min(100, c.character.hunger + Math.floor(next.minute / 12) - Math.floor(c.minute / 12));
+  return finishActivity({ ...next, second: end % 60, character: { ...next.character, hunger } }, { id: 'rest', remaining: 0 });
+}
+
 export function tick(c: Career): Career {
+  if (c.activity?.id === 'rest') return skipSleep(c, c.activity.remaining);
   let next = c.second === 59 ? { ...advance(c, 1), second: 0 } : { ...c, second: c.second + 1 };
   if (next.second === 0) next = renewStaff(next);
   if (next.second === 0 && next.minute % 12 === 0) {
     next = { ...next, character: { ...next.character,
-      rested: next.activity?.id === 'rest' ? next.character.rested : Math.max(0, next.character.rested - 1),
+      rested: Math.max(0, next.character.rested - 1),
       hunger: Math.min(100, next.character.hunger + 1) } };
   }
   if (next.activity) {

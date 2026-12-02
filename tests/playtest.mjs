@@ -25,7 +25,6 @@ try {
     await open();
     await central.click();
     await page.getByLabel('Transportation').selectOption('walk');
-    await page.getByRole('button', { name: 'Get online street estimate' }).click();
     await page.getByRole('link', { name: 'FOSSGIS / OpenStreetMap' }).waitFor({ timeout: 12000 });
     console.log('Live FOSSGIS walking route displayed in the game.');
   } else if (process.env.LIVE_STREET_MAP === '1') {
@@ -40,6 +39,10 @@ try {
     assert.match(await page.getByTestId('game-clock').textContent(), /^\d{2}:\d{2}$/);
     await page.getByText('Jan 1, 2000', { exact: true }).waitFor();
     await central.waitFor();
+    await page.getByText('Map key', { exact: true }).click();
+    await page.getByText('Hair salon', { exact: true }).waitFor();
+    await page.getByText('Map key', { exact: true }).click();
+    await page.locator('.pin-current[aria-current=location]').waitFor();
     assert.equal(await page.getByRole('button', { name: 'Select Neighborhood grocery on map' }).count(), 0);
 
     const before = totalSeconds(await stored(page));
@@ -66,6 +69,16 @@ try {
     const starter = await stored(page);
     const local = page.getByRole('region', { name: 'Current location' });
     assert.equal(await local.getByRole('button', { name: 'Eat a meal · $3.50 from food stock' }).isDisabled(), true);
+    const venue = { kind: 'cafe', name: 'Corner Café', coordinates: [-118.24808, 34.04397] };
+    await load({ ...starter, mappedEmployers: [venue], location: venue.coordinates });
+    const venueMarker = page.getByRole('button', { name: 'Select Corner Café on map' });
+    await venueMarker.waitFor();
+    await page.locator('.pin-current[aria-current=location]').filter({ hasText: 'Corner Café' }).waitFor();
+    await local.getByRole('heading', { name: 'Corner Café' }).waitFor();
+    await load(starter);
+    await local.getByRole('button', { name: 'Sleep until rested' }).click();
+    assert.equal((await stored(page)).minute, starter.minute + 480);
+    await load(starter);
     await load({ ...starter, location: 'central-library' });
     await local.getByRole('button', { name: 'Browser', exact: true }).click();
     const directory = local.getByRole('region', { name: 'Location browser' });
@@ -137,7 +150,11 @@ try {
     await resume.getByText(/Current 12 \/ 100/).waitFor();
     await scope.getByRole('button', { name: 'Portfolio' }).click();
     await page.getByText('Résumé value · Playtest', { exact: true }).waitFor();
+    await page.getByRole('region', { name: 'Character' }).getByRole('img', { name: '1.2 out of 10 stars' }).waitFor();
     const trained = await stored(page);
+    assert.ok(await resume.getByRole('button', { name: 'Update résumé' }).isEnabled());
+    await resume.getByRole('button', { name: 'Update résumé' }).click();
+    assert.equal((await stored(page)).activity?.id, 'resume');
     await load({ ...trained, agent: true, agentAgreement: 'local' });
     await scope.getByRole('button', { name: 'Calendar' }).click();
     const leads = page.getByRole('region', { name: 'Agent leads' });

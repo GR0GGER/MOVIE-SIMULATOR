@@ -159,7 +159,7 @@ test('phone ownership gates calling and texts, while rest and meals affect chara
   const hungry = { ...c, foodStock: 500, character: { ...c.character, hunger: 70, rested: 50 } };
   const fed = elapse(startActivity(hungry, 'eat'), 900);
   assert.ok(fed.character.hunger < hungry.character.hunger);
-  assert.ok(elapse(startActivity(fed, 'rest'), 28800).character.rested > fed.character.rested);
+  assert.ok(startActivity(fed, 'rest').character.rested > fed.character.rested);
   assert.equal(parseCareer({ ...c, character: undefined, phoneOwned: undefined }).phoneOwned, true);
 });
 
@@ -268,7 +268,7 @@ test('exhaustion lowers effective Acting and blocks meetings until sleep', async
     { agency: 'local' as const, reply: tired.minute, decision: 'invited' as const, meeting: 'pending' as const },
   ] };
   assert.strictEqual(startActivity(office, 'agencyMeeting', { role: 'local' }), office);
-  const slept = elapse(startActivity(tired, 'rest'), 28800);
+  const slept = startActivity(tired, 'rest');
   assert.equal(isExhausted(slept), false);
   assert.equal(effectiveActing(slept), c.character.acting);
 });
@@ -479,4 +479,51 @@ test('a movie callback can be scheduled and completed through the casting office
   const checkedIn = { ...ready, lastWake: when - 180, appointment: { ...ready.appointment!, arrived: true } };
   const offer = advance(readForRole(checkedIn, false), day);
   assert.equal(movieReviewStatus(offer, role, offer.movieCast[0]), 'Offer Received');
+});
+
+test('sleep jumps straight to wake time while processing rent and missed appointments', () => {
+  const base = createCareer('los-angeles', 2000);
+  const c: Career = { ...base, minute: 31 * day - 120, second: 23, appointment:
+    { role: 'night-shift', when: 31 * day + 60, deadline: 31 * day, moved: false, arrived: false } };
+  const slept = startActivity(c, 'rest');
+  assert.equal(slept.minute, c.minute + 480);
+  assert.equal(slept.second, 23);
+  assert.equal(slept.character.hunger, c.character.hunger + 40);
+  assert.equal(slept.lastWake, slept.minute);
+  assert.equal(slept.activity, null);
+  assert.equal(slept.outcome, 'missed');
+  assert.equal(slept.cash, c.cash - 30000);
+});
+
+test('transit street estimates replace each walking leg and keep the vehicle path', async t => {
+  const { streetEstimate } = await import('../src/street-routing.ts');
+  const plan = tripPlan('los-angeles', 'home', 'casting', 'bus')!;
+  const requests: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    requests.push(url);
+    const endpoints = url.split('/driving/')[1].split('?')[0].split(';')
+      .map(point => point.split(',').map(Number));
+    const bend = [endpoints[0][0], endpoints[1][1]];
+    return Response.json({ code: 'Ok', routes: [{ duration: 123, geometry: {
+      coordinates: [endpoints[0], bend, endpoints[1]],
+    } }] });
+  });
+  const result = await streetEstimate(plan);
+  assert.equal(requests.length, 2);
+  assert.ok(requests.every(url => url.includes('routed-foot')));
+  assert.equal(result.legs[0].seconds, 123);
+  assert.equal(result.legs[0].routed, true);
+  assert.equal(result.legs[3].routed, true);
+  assert.deepEqual(result.legs[2], plan.legs[2]);
+});
+
+test('everyday map categories produce named destinations and nightclubs do not offer day jobs', async () => {
+  const { everydayPlace } = await import('../src/everyday-places.ts');
+  const { dayJobAt, recordEmployer } = await import('../src/day-jobs.ts');
+  const venue = everydayPlace({ subclass: 'nightclub', name: 'The Lantern' }, [-118.25020891, 34.0501846])!;
+  assert.deepEqual(venue, { kind: 'nightclub', name: 'The Lantern', coordinates: [-118.250209, 34.050185] });
+  const base = createCareer('los-angeles', 2000);
+  const known = recordEmployer(base, venue);
+  assert.equal(parseCareer({ ...known, location: venue.coordinates }).mappedEmployers[0].name, 'The Lantern');
+  assert.equal(dayJobAt({ ...known, location: venue.coordinates }), null);
 });
