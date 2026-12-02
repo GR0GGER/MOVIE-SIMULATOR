@@ -146,3 +146,14 @@ footer { display: flex; justify-content: space-between; align-items: start; gap:
 .city-picker .field { max-width: 180px; }
 button:disabled { opacity: .53; cursor: default; }
 .career-panel h3 { font-size: 14px; margin: 18px 0 6px; }
+.transfer-pin { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: #e7f2e3; background: #39483d; border: 1px solid #a3bc9c; font-size: 13px; pointer-events: none; }
+.clock-controls { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.clock-controls button { border: 1px solid #39433a; border-radius: 5px; padding: 3px 7px; color: #dbe8d6; background: #222822; font-size: 11px; }
+.clock-controls button[aria-pressed=true] { border-color: #9ebb91; background: #354631; }
+.trip-legs { padding-left: 20px; color: #adb8aa; font-size: 12px; line-height: 1.65; }
+.trip-legs [aria-current=step] { color: #dbefce; font-weight: 700; }
+.destination-pin .pin-caption { opacity: 0; pointer-events: none; }
+.destination-pin:hover, .destination-pin:focus { z-index: 1; }
+.destination-pin:hover .pin-caption, .destination-pin:focus .pin-caption { opacity: 1; }
+.player-pin[data-mode=bus], .player-pin[data-mode=taxi] { background: #e8ca85; border-color: #fff3d4; }
+.player-pin[data-mode=train] { background: #e8ca85; border-color: #fff3d4; }

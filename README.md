@@ -8,9 +8,17 @@ Download and extract `hollywood-playtest` from the latest successful **Browser p
 
 Use the phone directory or research casting in the simulated browser. Applications can take days and can be declined or go unanswered. Confirm an invitation or add an open call to your calendar before arranging travel. The Portfolio panel provides starter visits, equipment and representation. Export saves before changing browsers or switching to a new version of the downloaded file. Old playtest saves retain their city and any completed audition credit. The previous preset appointment is cleared.
 
+## Travel and time
+
+The clock shows seconds. With the game running, one real second advances ten game seconds at 1×, twenty at 2×, and thirty at 3×. Pause stops the clock. Starting a trip or advancing to another leg restores 1×. Autosaves preserve active legs and timed activities.
+
+Find a location through the career tools or pick a discovered icon on the map. The trip planner shows walking, pickup and platform waits, rides, and the final walk separately. Start a trip to move the player marker. Start the activity after arriving. Library research, headshots, training, in-person electronics purchases and off-site submissions all require travel. The starter home is available as a return destination.
+
+Walking, buses and taxis are available on the two bundled city corridors. The New York apartment-to-casting route also offers a subway itinerary with an out-of-station walking transfer. Fares, waits and ride times are simulated. The subway uses the bundled MTA shapes and approximate walking connections. Driving, ferries, flights and trips outside the playable corridors are unavailable in this build.
+
 ## Map coverage
 
-OpenFreeMap streams OpenStreetMap vector tiles for the current view. At street zoom, the renderer includes mapped service roads and paths, including alleys where present in the data. Unmapped streets, missing tiles and provider generalization can affect coverage. Offline, the public-domain Natural Earth overview and bundled transit geometry provide limited street detail. The audition trips use subsets of [LA Metro Line 2 geometry](https://github.com/LACMTA/gtfs-bus/tree/2199ceb2a3c07ca6f029cbcb10b7dc4c605c40fb) and [2019 MTA Bx6 geometry](https://github.com/anastasiaclark/MTA-Mass-Transit/tree/597aed9b51e2bc5b83290857934c986e3b964437/october2019/bx_bus). Basemap geography is modern. Starter rooms, local casting desks, fares and travel times are game scenario data.
+OpenFreeMap streams OpenStreetMap vector tiles for the current view. At street zoom, the renderer includes mapped service roads and paths, including alleys where present in the data. Unmapped streets, missing tiles and provider generalization can affect coverage. Offline, the public-domain Natural Earth overview and bundled transit geometry provide limited street detail. The street routes and named bus stops use subsets of [LA Metro Line 2 geometry](https://github.com/LACMTA/gtfs-bus/tree/2199ceb2a3c07ca6f029cbcb10b7dc4c605c40fb) and [2019 MTA Bx6 geometry](https://github.com/anastasiaclark/MTA-Mass-Transit/tree/597aed9b51e2bc5b83290857934c986e3b964437/october2019/bx_bus). Basemap geography is modern. Starter rooms, local casting desks, fares and travel times are game scenario data.
 
 ## Historical listings
 

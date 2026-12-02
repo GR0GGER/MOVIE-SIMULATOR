@@ -1,26 +1,43 @@
 import { cities, isCityId, type CityId } from './cities.ts';
-import { roles, type Role } from './career-data.ts';
+import { devices, roles, type Role } from './career-data.ts';
 
 export const day = 1440;
 export const years = [1996, 2000] as const;
 export type Year = typeof years[number];
-export type Transport = 'bus' | 'taxi' | 'walk';
+import { isPlace, transports, tripPlan, type Journey, type PlaceId, type Transport } from './mobility.ts';
+
+export type Speed = 1 | 2 | 3;
+type ActivityId = 'phone' | 'research' | 'wap' | 'resume' | 'headshot' | 'training' | 'computer' | 'mobile' | 'audition' | 'apply';
+type Activity = { id: ActivityId; remaining: number; role?: string; bold?: boolean };
+
+export const activities: Record<ActivityId, { label: string; seconds: number; price: number; place?: PlaceId }> = {
+  phone: { label: 'Looking up casting offices', seconds: 900, price: 0 },
+  research: { label: 'Researching casting listings', seconds: 900, price: 0 },
+  wap: { label: 'Reading the casting bulletin', seconds: 1200, price: 0 },
+  resume: { label: 'Writing a résumé', seconds: 1800, price: 0 },
+  headshot: { label: 'Taking headshots', seconds: 5400, price: 5000, place: 'photographer' },
+  training: { label: 'Attending acting class', seconds: 7200, price: 3000, place: 'school' },
+  computer: { label: 'Buying a computer', seconds: 2700, price: devices.computer.cost, place: 'shop' },
+  mobile: { label: 'Buying a WAP handset', seconds: 1800, price: devices.mobile.cost, place: 'shop' },
+  audition: { label: 'Reading for the role', seconds: 720, price: 0, place: 'casting' },
+  apply: { label: 'Submitting application', seconds: 600, price: 0 },
+};
 type Outcome = 'callback' | 'credit' | 'missed' | 'unprepared' | 'declined';
 type Application = { role: string; response: number; score: number };
 type Invitation = { role: string; when: number; deadline: number; moved: boolean };
-type Appointment = Invitation & { arrived: boolean };
+type Appointment = Invitation & { arrived: boolean; late?: boolean };
 type Portfolio = { resume: boolean; headshot: boolean; training: boolean; reel: boolean; credits: number };
 export type Career = {
-  version: 3; city: CityId; year: Year; minute: number; cash: number;
+  version: 4; second: number; speed: Speed; discovered: PlaceId[]; journey: Journey | null; activity: Activity | null; city: CityId; year: Year; minute: number; cash: number;
   computer: boolean; mobile: boolean; researched: boolean; phoneBook: boolean;
   portfolio: Portfolio; agent: boolean; manager: boolean;
   applications: Application[]; declined: string[];
-  appointment: Appointment | null; location: 'home' | 'casting'; outcome: Outcome | null;
+  appointment: Appointment | null; location: PlaceId; outcome: Outcome | null;
 };
 
 export function createCareer(city: CityId, year: Year): Career {
   return {
-    version: 3, city, year, minute: 480, cash: cities[city].savings, computer: false,
+    version: 4, second: 0, speed: 1, discovered: ['home'], journey: null, activity: null, city, year, minute: 480, cash: cities[city].savings, computer: false,
     mobile: false, researched: false, phoneBook: false, agent: false, manager: false,
     portfolio: { resume: false, headshot: false, training: false, reel: false, credits: 0 },
     applications: [], declined: [], appointment: null, location: 'home', outcome: null,
@@ -95,7 +112,7 @@ export function apply(c: Career, role: Role): Career {
   if (applicationBlock(c, role)) return c;
   const cost = applicationCost(c, role);
   const score = portfolioScore(c);
-  const next = advance({ ...c, cash: c.cash - cost }, 10);
+  const next = { ...c, cash: c.cash - cost };
   return { ...next, applications: [
     ...c.applications.filter(entry => entry.role !== role.id),
     { role: role.id, response: c.minute + role.reply * day + (role.reply ? (c.agent ? 30 : 60) : 0), score },
@@ -128,7 +145,7 @@ export function confirm(c: Career, invitation: Invitation): Career {
   if (!actual || c.appointment) return c;
   const alternative = invitation.moved && !roleById(invitation.role)?.openCall;
   const when = alternative ? actual.when + day : actual.when;
-  return { ...c, appointment: { ...actual, when, deadline: when - 60, moved: alternative, arrived: false }, outcome: null };
+  return { ...discover(c, 'casting'), appointment: { ...actual, when, deadline: when - 60, moved: alternative, arrived: false }, outcome: null };
 }
 
 export function decline(c: Career, role: string): Career {
@@ -137,17 +154,14 @@ export function decline(c: Career, role: string): Career {
 
 export function advance(c: Career, minutes: number): Career {
   const minute = c.minute + minutes;
-  if (c.appointment && !c.appointment.arrived && minute > c.appointment.when + 10) {
+  if (c.appointment && c.activity?.id !== 'audition' && minute > c.appointment.when + 10) {
     return { ...decline(c, c.appointment.role), minute, appointment: null, outcome: 'missed' };
   }
   return { ...c, minute };
 }
 
-export function travelDetails(c: Career, method: Transport) {
-  const city = cities[c.city];
-  if (method === 'taxi') return { minutes: Math.ceil(city.minutes * 0.62), fare: 1250 };
-  if (method === 'walk') return { minutes: city.minutes * 2, fare: 0 };
-  return { minutes: city.minutes, fare: city.fare };
+export function discover(c: Career, location: PlaceId): Career {
+  return c.discovered.includes(location) ? c : { ...c, discovered: [...c.discovered, location] };
 }
 
 export function departureBlock(c: Career) {
@@ -157,17 +171,81 @@ export function departureBlock(c: Career) {
   return '';
 }
 
-export function travel(c: Career, method: Transport): Career {
-  if (departureBlock(c)) return c;
-  const { minutes, fare } = c.location === 'casting' ? { minutes: 0, fare: 0 } : travelDetails(c, method);
-  if (c.cash < fare) return c;
-  const next = advance({ ...c, cash: c.cash - fare, location: 'casting' }, minutes);
-  return next.appointment ? { ...next, appointment: { ...next.appointment, arrived: true } } : next;
+export function startJourney(c: Career, destination: PlaceId, method: Transport): Career {
+  if (c.journey || c.activity || !c.discovered.includes(destination)) return c;
+  const plan = tripPlan(c.city, c.location, destination, method);
+  if (!plan || plan.fare > c.cash) return c;
+  return { ...c, cash: c.cash - plan.fare, speed: 1, journey: { from: c.location, destination, method, leg: 0, elapsed: 0 } };
 }
 
-export function returnHome(c: Career): Career {
-  if (c.location !== 'casting' || c.appointment?.arrived) return c;
-  return advance({ ...c, location: 'home' }, travelDetails(c, 'walk').minutes);
+export function checkIn(c: Career): Career {
+  if (c.location !== 'casting' || departureBlock(c)) return c;
+  const appointment = c.appointment!;
+  const late = c.minute * 60 + c.second > appointment.when * 60;
+  return { ...c, appointment: { ...appointment, arrived: true, late } };
+}
+
+export function applicationPlace(c: Career, role: Role): PlaceId | null {
+  if (role.channel === 'mail') return 'post';
+  if (role.channel === 'email' || role.channel === 'online') return c.computer ? 'home' : 'copy';
+  return null;
+}
+
+export function startActivity(c: Career, id: ActivityId, options: { role?: string; bold?: boolean } = {}): Career {
+  if (c.journey || c.activity) return c;
+  if (id === 'headshot' && c.portfolio.headshot || id === 'training' && c.portfolio.training
+    || id === 'resume' && c.portfolio.resume || id === 'computer' && c.computer
+    || id === 'mobile' && (c.mobile || c.year < 2000)) return c;
+  const activity = activities[id];
+  const required = id === 'research' ? (c.computer ? 'home' : 'library') : activity.place;
+  if (required && c.location !== required) return c;
+  if (id === 'wap' && !c.mobile || id === 'audition' && !c.appointment?.arrived) return c;
+  const role = options.role && roleById(options.role);
+  if (id === 'apply' && (!role || applicationBlock(c, role)
+    || ![null, c.location].includes(applicationPlace(c, role)))) return c;
+  if (c.cash < activity.price) return c;
+  const seconds = id === 'research' && !c.computer ? 2700
+    : id === 'audition' ? Math.max(0, c.appointment!.when * 60 - (c.minute * 60 + c.second)) + 720
+    : activity.seconds;
+  return { ...c, cash: c.cash - activity.price, activity: { id, remaining: seconds, ...options } };
+}
+
+function finishActivity(c: Career, activity: Activity): Career {
+  const next = { ...c, activity: null };
+  switch (activity.id) {
+    case 'phone': return { ...next, phoneBook: true };
+    case 'research': case 'wap': return { ...next, researched: true };
+    case 'resume': return { ...next, portfolio: { ...c.portfolio, resume: true } };
+    case 'headshot': return { ...next, portfolio: { ...c.portfolio, headshot: true } };
+    case 'training': return { ...next, portfolio: { ...c.portfolio, training: true } };
+    case 'computer': return { ...next, computer: true };
+    case 'mobile': return { ...next, mobile: true };
+    case 'audition': return readForRole(next, !!activity.bold);
+    case 'apply': {
+      const role = activity.role && roleById(activity.role);
+      return role ? apply(next, role) : next;
+    }
+  }
+}
+
+export function tick(c: Career): Career {
+  let next = c.second === 59 ? { ...advance(c, 1), second: 0 } : { ...c, second: c.second + 1 };
+  if (next.activity) {
+    const activity = { ...next.activity, remaining: next.activity.remaining - 1 };
+    return activity.remaining ? { ...next, activity } : finishActivity(next, activity);
+  }
+  if (!next.journey) return next;
+  const journey = next.journey;
+  const plan = tripPlan(next.city, journey.from, journey.destination, journey.method)!;
+  const leg = plan.legs[journey.leg];
+  if (journey.elapsed + 1 < leg.seconds) {
+    return { ...next, journey: { ...journey, elapsed: journey.elapsed + 1 } };
+  }
+  if (journey.leg + 1 < plan.legs.length) {
+    return { ...next, speed: 1, journey: { ...journey, leg: journey.leg + 1, elapsed: 0 } };
+  }
+  next = { ...next, speed: 1, location: journey.destination, journey: null };
+  return journey.destination === 'casting' ? checkIn(next) : next;
 }
 
 export function readForRole(c: Career, bold: boolean): Career {
@@ -175,19 +253,39 @@ export function readForRole(c: Career, bold: boolean): Career {
   if (!appointment?.arrived) return c;
   const role = roleById(appointment.role);
   const prepared = role ? requirementMet(c, role) : true;
-  const earnsCredit = prepared && c.minute <= appointment.when && (!bold || c.portfolio.training || role?.openCall);
+  const earnsCredit = prepared && !appointment.late && (!bold || c.portfolio.training || role?.openCall);
   const credits = c.portfolio.credits + Number(earnsCredit);
   return {
-    ...decline(c, appointment.role), minute: Math.max(c.minute, appointment.when) + 12,
+    ...decline(c, appointment.role),
     appointment: null, outcome: !prepared ? 'unprepared' : earnsCredit ? 'credit' : 'callback',
     portfolio: { ...c.portfolio, credits, reel: c.portfolio.reel || credits >= 2 },
   };
 }
 
+function validJourney(c: Career) {
+  const j = c.journey;
+  if (j === null) return true;
+  if (!j || !isPlace(j.from) || !isPlace(j.destination) || j.from !== c.location
+    || !c.discovered.includes(j.destination) || !transports.includes(j.method)) return false;
+  const plan = tripPlan(c.city, j.from, j.destination, j.method);
+  return !!plan && Number.isInteger(j.leg) && j.leg >= 0 && j.leg < plan.legs.length
+    && Number.isInteger(j.elapsed) && j.elapsed >= 0 && j.elapsed < plan.legs[j.leg].seconds;
+}
+
+function validActivity(c: Career) {
+  const a = c.activity;
+  return a === null || !!a && Object.hasOwn(activities, a.id) && Number.isSafeInteger(a.remaining)
+    && a.remaining > 0 && (a.id !== 'apply' || typeof a.role === 'string' && !!roleById(a.role));
+}
+
 export function parseCareer(input: unknown): Career {
   if (!input || typeof input !== 'object') throw new Error('Invalid save file.');
-  const c = input as Career;
-  if (c.version === 3 && (c.location === 'home' || c.location === 'casting') && isCityId(c.city) && years.includes(c.year) && Number.isSafeInteger(c.minute) && c.minute >= 0
+  const source = input as Career & { version: number };
+  const c: Career = (source.version as number) === 3
+    ? { ...source, version: 4, second: 0, speed: 1, journey: null, activity: null,
+      discovered: source.location === 'casting' || source.appointment ? ['home', 'casting'] : ['home'] }
+    : source;
+  if (c.version === 4 && isPlace(c.location) && isCityId(c.city) && years.includes(c.year) && Number.isSafeInteger(c.minute) && c.minute >= 0
     && Number.isSafeInteger(c.cash) && c.cash >= 0 && c.portfolio && Number.isSafeInteger(c.portfolio.credits)
     && c.portfolio.credits >= 0
     && [c.computer, c.mobile, c.researched, c.phoneBook, c.agent, c.manager, c.portfolio.resume, c.portfolio.headshot,
@@ -197,7 +295,11 @@ export function parseCareer(input: unknown): Career {
       && Number.isSafeInteger(a.response) && Number.isSafeInteger(a.score))
     && (c.appointment === null || c.appointment && !!roleById(c.appointment.role)
       && Number.isSafeInteger(c.appointment.when) && Number.isSafeInteger(c.appointment.deadline)
-      && typeof c.appointment.moved === 'boolean' && typeof c.appointment.arrived === 'boolean')
+      && typeof c.appointment.moved === 'boolean' && typeof c.appointment.arrived === 'boolean'
+      && (c.appointment.late === undefined || typeof c.appointment.late === 'boolean'))
+    && Number.isInteger(c.second) && c.second >= 0 && c.second < 60 && [1, 2, 3].includes(c.speed)
+    && Array.isArray(c.discovered) && c.discovered.includes('home') && c.discovered.every(isPlace)
+    && validJourney(c) && validActivity(c) && (!c.journey || !c.activity)
     && (c.outcome === null || ['credit', 'callback', 'missed', 'unprepared', 'declined'].includes(c.outcome))) return c;
   if ((c.version as number) === 1 || (c.version as number) === 2) {
     const legacy = c as unknown as { version: number; city?: unknown; stage?: unknown };

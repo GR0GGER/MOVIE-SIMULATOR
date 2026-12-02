@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Crosshair, Globe2, MapPin, Minus, Plus } from 'lucide-react';
-import maplibregl, { type Map as MapInstance } from 'maplibre-gl';
+import maplibregl, { type GeoJSONSource, type Map as MapInstance } from 'maplibre-gl';
 import type { FeatureCollection } from 'geojson';
 import countries from './data/countries.json';
 import roads from './data/roads.json';
 import corridors from './data/hollywood-corridors.json';
 import { routePosition } from './simulation.ts';
+import { journeyPosition, legStart, placeDetails, placeName, placePosition, tripPlan, type Journey, type PlaceId } from './mobility.ts';
 import { cities, type CityId } from './cities.ts';
 import { addStreetMap, removeStreetMap, streetGlyphs, streetSource } from './street-map.ts';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -24,20 +25,21 @@ const laLabels: [string, [number, number], boolean?][] = [
   ['GLENDALE', [-118.246, 34.144]],
 ];
 
-export function WorldMap({ cityId, showRoute, atVenue, journeyProgress, onSelect }: {
-  cityId: CityId; showRoute: boolean; atVenue: boolean; journeyProgress: number | null; onSelect: () => void;
+export function WorldMap({ cityId, location, discovered, journey, line, onSelect }: {
+  cityId: CityId; location: PlaceId; discovered: PlaceId[]; journey: Journey | null;
+  line: [number, number][] | null; onSelect: (place: PlaceId) => void;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MapInstance | null>(null);
   const retryStreetMap = useRef<() => void>(() => {});
-  const pin = useRef<HTMLButtonElement | null>(null);
-  const visibleRoute = useRef(showRoute);
+  const pins = useRef(new Map<PlaceId, maplibregl.Marker>());
   const player = useRef<maplibregl.Marker | null>(null);
   const [hasMap, setHasMap] = useState(false);
   const [mapError, setMapError] = useState(false);
   const [streetState, setStreetState] = useState<'loading' | 'ready' | 'unavailable'>('loading');
   const city = cities[cityId];
   const { route } = city;
+  const position = journey ? journeyPosition(cityId, journey) : placePosition(cityId, location);
 
   useEffect(() => {
     if (!container.current) return;
@@ -53,9 +55,10 @@ export function WorldMap({ cityId, showRoute, atVenue, journeyProgress, onSelect
             countries: { type: 'geojson', data: countries as FeatureCollection, maxzoom: 8 },
             corridors: { type: 'geojson', data: corridors as FeatureCollection },
             roads: { type: 'geojson', data: roads as FeatureCollection },
-            route: { type: 'geojson', data: {
+            'transit-corridor': { type: 'geojson', data: {
               type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: route },
             } },
+            route: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
           },
           layers: [
             { id: 'water', type: 'background', paint: { 'background-color': '#171f23' } },
@@ -71,7 +74,7 @@ export function WorldMap({ cityId, showRoute, atVenue, journeyProgress, onSelect
               layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: {
                 'line-color': '#596561', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1, 13, 4, 17, 14],
               } },
-            { id: 'bronx-corridor', type: 'line', source: 'route', minzoom: 10,
+            { id: 'bronx-corridor', type: 'line', source: 'transit-corridor', minzoom: 10,
               paint: { 'line-color': '#596561', 'line-width': 6 },
               layout: { visibility: cityId === 'new-york' ? 'visible' : 'none' } },
             { id: 'route-shadow', type: 'line', source: 'route', minzoom: 10,
@@ -131,16 +134,6 @@ export function WorldMap({ cityId, showRoute, atVenue, journeyProgress, onSelect
       label.setAttribute('aria-hidden', 'true');
       markers.push(new maplibregl.Marker({ element: label }).setLngLat(coordinates).addTo(instance));
     }
-    const destination = document.createElement('button');
-    pin.current = destination;
-    destination.type = 'button';
-    destination.className = 'destination-pin';
-    destination.setAttribute('aria-label', `Select ${city.casting} on map`);
-    destination.innerHTML = '<span class="pin-square" aria-hidden="true">✦</span><span class="pin-caption"></span>';
-    destination.querySelector('.pin-caption')!.textContent = city.casting;
-    destination.addEventListener('click', onSelect);
-    const destinationMarker = new maplibregl.Marker({ element: destination, anchor: 'bottom' })
-      .setLngLat(routePosition(cityId, 1)).addTo(instance);
     const dot = document.createElement('div');
     dot.className = 'player-pin';
     dot.setAttribute('role', 'img');
@@ -151,7 +144,7 @@ export function WorldMap({ cityId, showRoute, atVenue, journeyProgress, onSelect
       markers.forEach((marker, index) => {
         marker.getElement().hidden = zoom < (labels[index][2] ? 9 : 11.6);
       });
-      destination.hidden = !visibleRoute.current || zoom < 10;
+      for (const marker of pins.current.values()) marker.getElement().hidden = zoom < 10;
       sunsetLabel.hidden = zoom < 11.6;
     };
     instance.on('zoom', updateVisibility);
@@ -165,9 +158,8 @@ export function WorldMap({ cityId, showRoute, atVenue, journeyProgress, onSelect
     return () => {
       clearTimeout(retryTimer);
       retryStreetMap.current = () => {};
-      pin.current = null;
-      destination.removeEventListener('click', onSelect);
-      destinationMarker.remove();
+      for (const marker of pins.current.values()) marker.remove();
+      pins.current.clear();
       sunsetMarker.remove();
       markers.forEach(marker => marker.remove());
       player.current?.remove();
@@ -175,23 +167,69 @@ export function WorldMap({ cityId, showRoute, atVenue, journeyProgress, onSelect
       instance.remove();
       map.current = null;
     };
-  }, [cityId, city, route, onSelect]);
+  }, [cityId, city, route]);
 
   useEffect(() => {
-    visibleRoute.current = showRoute;
     const instance = map.current;
     if (!instance || !hasMap) return;
-    for (const id of ['route-shadow', 'route']) instance.setLayoutProperty(id, 'visibility', showRoute ? 'visible' : 'none');
-    if (pin.current) pin.current.hidden = !showRoute || instance.getZoom() < 10;
-  }, [showRoute, hasMap]);
+    for (const id of discovered) {
+      if (pins.current.has(id)) continue;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'destination-pin';
+      button.hidden = instance.getZoom() < 10;
+      const name = placeName(cityId, id);
+      button.setAttribute('aria-label', `Select ${name} on map`);
+      const icon = document.createElement('span');
+      icon.className = 'pin-square';
+      icon.setAttribute('aria-hidden', 'true');
+      icon.textContent = placeDetails[id].icon;
+      const caption = document.createElement('span');
+      caption.className = 'pin-caption';
+      caption.textContent = name;
+      button.append(icon, caption);
+      button.addEventListener('click', () => onSelect(id));
+      pins.current.set(id, new maplibregl.Marker({ element: button, anchor: 'bottom' })
+        .setLngLat(placePosition(cityId, id)).addTo(instance));
+    }
+  }, [cityId, discovered, hasMap, onSelect]);
 
   useEffect(() => {
-    player.current?.setLngLat(routePosition(cityId, journeyProgress ?? Number(atVenue)));
-  }, [cityId, atVenue, journeyProgress]);
+    const instance = map.current;
+    if (!instance || !hasMap) return;
+    instance.getSource<GeoJSONSource>('route')?.setData(line && line.length > 1
+      ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: line } }
+      : { type: 'FeatureCollection', features: [] });
+    for (const id of ['route-shadow', 'route']) instance.setLayoutProperty(id, 'visibility', line ? 'visible' : 'none');
+  }, [line, hasMap]);
 
-  const recenter = () => map.current?.flyTo({
-    center: routePosition(cityId, journeyProgress ?? Number(atVenue)), zoom: 15,
-  });
+  const from = journey?.from;
+  const to = journey?.destination;
+  const method = journey?.method;
+  useEffect(() => {
+    const instance = map.current;
+    if (!instance || !hasMap || !from || !to || !method) return;
+    const plan = tripPlan(cityId, from, to, method);
+    const stops = plan?.legs.filter(leg => leg.mode === 'wait' || leg.phase === 'egress') ?? [];
+    const markers = stops.map(leg => {
+      const pin = document.createElement('span');
+      pin.className = 'transfer-pin';
+      pin.title = leg.stop ?? (leg.mode === 'wait' ? 'Boarding point' : 'Drop-off point');
+      pin.textContent = leg.mode === 'wait' ? '↑' : '↓';
+      return new maplibregl.Marker({ element: pin }).setLngLat(legStart(cityId, leg)).addTo(instance);
+    });
+    return () => { markers.forEach(marker => marker.remove()); };
+  }, [cityId, from, to, method, hasMap]);
+
+  useEffect(() => {
+    const marker = player.current;
+    if (!marker) return;
+    marker.setLngLat(position);
+    marker.getElement().dataset.mode = journey && tripPlan(cityId, journey.from, journey.destination, journey.method)
+      ?.legs[journey.leg].mode || 'stationary';
+  }, [cityId, position, journey]);
+
+  const recenter = () => map.current?.flyTo({ center: position, zoom: 15 });
 
   return <section className="map-frame" aria-label="World map">
     <div className="map-canvas" ref={container} data-ready={hasMap} />
