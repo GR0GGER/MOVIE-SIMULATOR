@@ -2,7 +2,7 @@ import { changeBalance } from './game-calendar.ts';
 import type { Career } from './career.ts';
 
 export const actingBookCap = 25;
-export const bookStudyGain = 0.5;
+export const bookStudyGain = 0.04;
 export const libraryPassPrice = 500;
 export const libraryLoanMinutes = 14 * 1440;
 

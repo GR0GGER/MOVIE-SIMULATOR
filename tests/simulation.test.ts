@@ -313,7 +313,14 @@ test('acting books require a library or active loan, and cannot train Acting bey
   const { buyLibraryPass, checkOutActingBook, libraryPassPrice } = await import('../src/acting-development.ts');
   const base = createCareer('los-angeles', 2000);
   assert.strictEqual(startActivity(base, 'readActing'), base);
-  const library = { ...base, location: 'central-library' as const, character: { ...base.character, acting: 24.75 } };
+  let reader: Career = { ...base, location: 'central-library' };
+  for (let session = 0; session < 13; session++) {
+    const study = startActivity(reader, 'readActing');
+    reader = elapse(study, study.activity!.remaining);
+    if (session === 11) assert.ok(Math.abs(reader.character.acting - 5.48) < 1e-10);
+  }
+  assert.ok(Math.abs(reader.character.acting - 5.52) < 1e-10);
+  const library = { ...base, location: 'central-library' as const, character: { ...base.character, acting: 24.99 } };
   const study = startActivity(library, 'readActing');
   const capped = elapse(study, study.activity!.remaining);
   assert.equal(capped.character.acting, 25);
@@ -378,4 +385,41 @@ test('scouting picks open local IMDb matches within the signed agent tier and pr
   assert.ok(!results.agentLeadIds.includes('what-women-want-agent'));
   assert.ok(!elapse(startActivity({ ...client, portfolio: { ...client.portfolio, resumeValue: 4 } }, 'agentScout'), 1800)
     .agentLeadIds.includes('bring-it-on-agent'));
+});
+
+test('day jobs require on-site weekday check-in and pay once at 17:00 across save and reload', async () => {
+  const { recordEmployer, takeDayJob, leaveDayJob, shiftPay } = await import('../src/day-jobs.ts');
+  const base = createCareer('los-angeles', 2000);
+  const coordinates: [number, number] = [-118.245, 34.044];
+  const known = recordEmployer(base, { name: 'Corner Diner', coordinates, kind: 'restaurant' });
+  assert.strictEqual(takeDayJob(known), known);
+  const employed = takeDayJob({ ...known, location: coordinates });
+  assert.equal(employed.dayJob?.name, 'Corner Diner');
+  assert.strictEqual(startActivity(employed, 'dayShift'), employed);
+  const weekday = advance(employed, 2 * day);
+  const late = { ...weekday, minute: weekday.minute + 60, second: 1 };
+  assert.strictEqual(startActivity(late, 'dayShift'), late);
+  const shift = startActivity(weekday, 'dayShift');
+  assert.strictEqual(leaveDayJob(shift), shift);
+  const beforePay = elapse(shift, shift.activity!.remaining - 1);
+  assert.equal(beforePay.cash, base.cash);
+  const paid = tick(parseCareer(JSON.parse(JSON.stringify(beforePay))));
+  assert.equal(paid.minute % day, 17 * 60);
+  assert.equal(paid.cash, base.cash + shiftPay(weekday));
+  assert.equal(paid.ledger.at(-1)?.label, 'Day job wages');
+  assert.strictEqual(startActivity(paid, 'dayShift'), paid);
+  assert.equal(paid.portfolio.credits, 0);
+});
+
+test('full weekday attendance covers local rent, 31 days of food, and about $15 extra', async () => {
+  const { shiftPay, isWeekday } = await import('../src/day-jobs.ts');
+  const { gameDate, mealStockCost, monthlyRent } = await import('../src/game-calendar.ts');
+  for (const city of ['los-angeles', 'new-york'] as const) {
+    const c = createCareer(city, 2000);
+    for (const [first, days] of [[0, 31], [31, 29], [60, 31]]) {
+      const shifts = Array.from({ length: days }, (_, i) => gameDate(c.year, (first + i) * day)).filter(isWeekday).length;
+      const spare = shifts * shiftPay(c, first * day) - monthlyRent(city) - 31 * 3 * mealStockCost;
+      assert.ok(spare >= 1500 && spare < 1524);
+    }
+  }
 });

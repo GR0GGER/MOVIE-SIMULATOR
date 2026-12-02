@@ -1,5 +1,7 @@
 import { awakeMinutes, effectiveActing, isExhausted, type Career } from './career.ts';
 
+const formatSkill = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format;
+
 export function CharacterOverview({ career }: { career: Career }) {
   const { rested, hunger, fitness, weight, muscle, fat, acting } = career.character;
   const exhausted = isExhausted(career);
@@ -27,7 +29,7 @@ export function CharacterOverview({ career }: { career: Career }) {
       </section>
       <section className="stat-card" aria-label="Skills">
         <h3>Skills</h3>
-        <dl><div className="stat-row"><dt>Acting</dt><dd>{effectiveActing(career)} / 100{exhausted && ` · Base ${acting}`}</dd><meter min={0} max={100} value={effectiveActing(career)} aria-label="Acting" /></div></dl>
+        <dl><div className="stat-row"><dt>Acting</dt><dd>{formatSkill(effectiveActing(career))} / 100{exhausted && ` · Base ${formatSkill(acting)}`}</dd><meter min={0} max={100} value={effectiveActing(career)} aria-label="Acting" /></div></dl>
       </section>
     </div>
   </>;

@@ -1,6 +1,7 @@
 import type { Career, Year } from './career.ts';
 
 export const day = 1440;
+export const mealStockCost = 350;
 export const dateMs = 86400000;
 export const epoch = (year: Year) => year >= 2000 ? Date.UTC(year, 0, 1) : Date.UTC(year, 2, 18);
 

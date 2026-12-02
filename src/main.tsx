@@ -4,6 +4,7 @@ import { ArrowDownToLine, ArrowRight, ArrowUpFromLine, CalendarDays, Clapperboar
 import { AgentPortrait } from './AgentPortrait.tsx';
 import { actingBookCap, bookStudyGain, buyLibraryPass, canReadBorrowedBook, checkOutActingBook,
   isAtLibrary, libraryPassPrice, makeResumeValue, resumeValue } from './acting-development.ts';
+import { dayJobAt, dayJobRole, leaveDayJob, recordEmployer, shiftBlock, shiftPay, takeDayJob, type MappedEmployer } from './day-jobs.ts';
 import { CalendarView } from './CalendarView.tsx';
 import { ManagerDialogue } from './ManagerDialogue.tsx';
 import { monthlyRent, payOverdueRent } from './game-calendar.ts';
@@ -20,7 +21,7 @@ import {
   type Career, type Speed,
 } from './career.ts';
 import { clock, money, distanceKm } from './simulation.ts';
-import { journeyLine, journeyPlan, legName, modeNames, needsStreetRoute, placeAddress, placeName, placePosition, tripPlan, type Coordinates, type Destination, type PlaceId, type Transport, type TripPlan } from './mobility.ts';
+import { journeyLine, journeyPlan, legName, modeNames, needsStreetRoute, placeAddress, placeName, placePosition, sameDestination, tripPlan, type Coordinates, type Destination, type PlaceId, type Transport, type TripPlan } from './mobility.ts';
 import { routingProvider, streetEstimate } from './street-routing.ts';
 import { version } from '../package.json';
 import './style.css';
@@ -30,7 +31,7 @@ const transportNames = { bus: modeNames.bus, taxi: modeNames.taxi, train: modeNa
 const duration = (seconds: number) => `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, '0')}s`;
 const outcomes = {
   exhausted: 'You were too exhausted to give a professional audition.',
-  credit: 'You earned a credit. It’s now on your résumé.',
+  credit: 'You booked the role and earned a credit. It’s now in your Portfolio.',
   callback: 'Casting kept your details for a callback.',
   missed: 'You missed your appointment. Casting moved on.',
   unprepared: 'Casting ended the appointment because your materials were incomplete.',
@@ -105,9 +106,13 @@ function Game() {
     setDestination(place);
     requestAnimationFrame(() => planner.current?.scrollIntoView({ block: 'nearest' }));
   }, []);
-  const selectWaypoint = useCallback((point: Coordinates, groceryName?: string) => {
+  const selectWaypoint = useCallback((point: Coordinates, venue?: Omit<MappedEmployer, 'coordinates'>) => {
     setDestination(point);
-    if (groceryName) setCareer(current => current ? recordGrocery(current, point, groceryName) : current);
+    if (venue) setCareer(current => {
+      if (!current) return current;
+      if (venue.kind === 'grocery') return recordGrocery(current, point, venue.name);
+      return recordEmployer(current, { ...venue, coordinates: point });
+    });
   }, []);
   function planVisit(place: PlaceId) {
     update(current => discover(current, place));
@@ -178,6 +183,7 @@ function Game() {
   }
   const busy = !!journey || !!activity;
   const grocery = career && groceryAt(career);
+  const localJob = career && dayJobAt(career);
   const targetGrocery = Array.isArray(target) ? career?.mappedGroceries.find(store =>
     store.coordinates[0] === target[0] && store.coordinates[1] === target[1])?.name : undefined;
   const signedAgent = career?.agentAgreement ? agencyById(career.agentAgreement) : undefined;
@@ -247,7 +253,7 @@ function Game() {
         <div className="page-heading"><div><h1>Career map</h1><p>Click the map to plan a trip.</p></div>
           <div className="location-status"><div className="location-icon"><MapPin size={17} /></div><div>
             <small>{journey ? 'IN TRANSIT' : 'YOUR LOCATION'}</small>
-            <strong>{journey ? targetGrocery ?? placeName(career.city, journey.destination) : career.location === 'home' ? city.neighborhood : grocery ?? placeName(career.city, career.location)}</strong>
+            <strong>{journey ? targetGrocery ?? placeName(career.city, journey.destination) : career.location === 'home' ? city.neighborhood : grocery ?? localJob?.name ?? placeName(career.city, career.location)}</strong>
           </div></div>
         </div>
         <div className="workspace">
@@ -285,7 +291,7 @@ function Game() {
           {!journey && <section className="assignment location-panel" aria-label="Current location">
             <div className="assignment-top"><MapPin size={16} /><span>CURRENT LOCATION</span></div>
             <div className="assignment-body">
-              <h2>{grocery ?? placeName(career.city, career.location)}</h2>
+              <h2>{grocery ?? localJob?.name ?? placeName(career.city, career.location)}</h2>
               {placeAddress(career.city, career.location) && <p className="action-note">{placeAddress(career.city, career.location)}</p>}
               {activity && <p className="action-note" role="status">{activities[activity.id].label} · {duration(activity.remaining)} left</p>}
               <div className="location-options">
@@ -329,6 +335,27 @@ function Game() {
                   <button className="secondary" disabled={busy || isExhausted(career)} onClick={() => update(c => startActivity(c, 'audition', { bold: true }))}>Try a bolder take</button>
                 </> : <button className="secondary" disabled={busy || !!departureBlock(career)} onClick={() => update(checkIn)}>Check in</button>)}
               </div>
+              {(localJob || career.dayJob) && <section className="location-service" aria-label="Day job">
+                <h3>{career.dayJob ? `${dayJobRole(career.dayJob)} · ${career.dayJob.name}` : dayJobRole(localJob!)}</h3>
+                <p className="action-note">Monday–Friday · 09:00–17:00 · {money(shiftPay(career))} per completed shift this month</p>
+                <div className="location-options">
+                  {career.dayJob ? <>
+                    {sameDestination(career.location, career.dayJob.location)
+                      ? <button className="primary" disabled={busy || !!shiftBlock(career)}
+                          onClick={() => { doWork('dayShift'); setPaused(false); }}>Clock in for today’s shift</button>
+                      : <button className="secondary" disabled={busy} onClick={() => {
+                          const workplace = career.dayJob!.location;
+                          if (typeof workplace === 'string') selectPlace(workplace);
+                          else { selectWaypoint(workplace); requestAnimationFrame(() => planner.current?.scrollIntoView({ block: 'nearest' })); }
+                        }}>Plan trip to work</button>}
+                    <button className="secondary" disabled={busy} onClick={() => update(leaveDayJob)}>Leave job</button>
+                  </> : <button className="primary" disabled={busy} onClick={() => update(takeDayJob)}>Take day job</button>}
+                </div>
+                {career.dayJob && appointment && appointment.when >= career.minute
+                  && Math.floor(appointment.when / day) === Math.floor(career.minute / day)
+                  && !shiftBlock(career) && !activity && <p className="action-note">Working this shift will make you miss today’s audition.</p>}
+                {career.dayJob && !activity && <p className="action-note">{shiftBlock(career) || 'Clock in now to work until 17:00.'}</p>}
+              </section>}
               {career.location === 'representation' && <button className="secondary" disabled={busy || career.legalBrief || career.cash < 6000}
                 onClick={() => doWork('legalReview')}>{career.legalBrief ? 'Contract terms reviewed' : 'Consult an entertainment lawyer · $60'}</button>}
               {career.location === 'representation' && career.representation.filter(record =>

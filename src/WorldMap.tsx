@@ -7,9 +7,17 @@ import roads from './data/roads.json';
 import corridors from './data/hollywood-corridors.json';
 import { routePosition } from './simulation.ts';
 import { journeyPlan, journeyPosition, placeAddress, placeDetails, placeName, placePosition, transitMapPoints, type Coordinates, type Destination, type Journey, type PlaceId, type TripPlan } from './mobility.ts';
+import type { DayJobKind } from './day-jobs.ts';
 import { cities, type CityId } from './cities.ts';
 import { addStreetMap, removeStreetMap, streetGlyphs, streetSource } from './street-map.ts';
 import 'maplibre-gl/dist/maplibre-gl.css';
+
+const employerKinds = new Map<string, DayJobKind>([
+  ['cafe', 'cafe'], ['restaurant', 'restaurant'], ['fast_food', 'restaurant'],
+  ['supermarket', 'grocery'], ['convenience', 'grocery'], ['grocery', 'grocery'], ['greengrocer', 'grocery'],
+  ['fitness_centre', 'gym'], ['gym', 'gym'], ['hairdresser', 'salon'], ['beauty', 'salon'],
+]);
+const venueNames = { cafe: 'Café', restaurant: 'Restaurant', grocery: 'Grocery store', gym: 'Gym', salon: 'Salon', shop: 'Shop' };
 
 const laLabels: [string, [number, number], boolean?][] = [
   ['LOS ANGELES', [-118.276, 34.074], true],
@@ -27,7 +35,7 @@ const laLabels: [string, [number, number], boolean?][] = [
 
 export function WorldMap({ cityId, location, discovered, journey, plan, line, waypoint, onSelect, onWaypoint }: {
   cityId: CityId; location: Destination; discovered: PlaceId[]; journey: Journey | null;
-  plan: TripPlan | null; line: [number, number][] | null; waypoint: Coordinates | null; onSelect: (place: PlaceId) => void; onWaypoint: (position: Coordinates, groceryName?: string) => void;
+  plan: TripPlan | null; line: [number, number][] | null; waypoint: Coordinates | null; onSelect: (place: PlaceId) => void; onWaypoint: (position: Coordinates, venue?: { name: string; kind: DayJobKind }) => void;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MapInstance | null>(null);
@@ -131,8 +139,9 @@ export function WorldMap({ cityId, location, discovered, journey, plan, line, wa
       const match = layers.length ? instance.queryRenderedFeatures(event.point, { layers })[0] : undefined;
       const coords = match?.geometry.type === 'Point' ? match.geometry.coordinates : null;
       const point = coords ? new maplibregl.LngLat(coords[0], coords[1]).wrap() : event.lngLat.wrap();
-      const grocery = ['supermarket', 'convenience', 'grocery', 'greengrocer'].includes(match?.properties?.subclass);
-      if (Math.abs(point.lat) <= 85) onWaypoint([point.lng, point.lat], grocery ? String(match?.properties?.name ?? 'Grocery store') : undefined);
+      const kind = employerKinds.get(match?.properties?.subclass);
+      const venue = coords && kind ? { kind, name: String(match?.properties?.name ?? venueNames[kind]) } : undefined;
+      if (Math.abs(point.lat) <= 85) onWaypoint([point.lng, point.lat], venue);
     });
     instance.touchZoomRotate.disableRotation();
     instance.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right');

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { dated, roleById, type Career } from './career.ts';
 import { dateForMonth, day, gameDate, minuteOn, monthKey, monthlyRent, type FinancialEvent } from './game-calendar.ts';
+import { isWeekday, shiftEnd, shiftPay, shiftStart } from './day-jobs.ts';
 import { agencyById, jobById } from './representation.ts';
 import { clock, money } from './simulation.ts';
 
@@ -25,6 +26,16 @@ export function CalendarView({ career }: { career: Career }) {
     if (!job) continue;
     const firstPay = contract.renewal + Math.max(0, Math.ceil((firstMinute - contract.renewal) / (7 * day))) * 7 * day;
     for (let pay = firstPay; pay < lastMinute; pay += 7 * day) events.push({ minute: pay, label: `${job.name} payday`, amount: -job.wage });
+  }
+  if (career.dayJob && lastMinute > career.minute) {
+    const wage = shiftPay(career, firstMinute);
+    const now = career.minute + career.second / 60;
+    for (let date = firstMinute; date < lastMinute; date += day) {
+      if (date + shiftEnd <= now || !isWeekday(gameDate(career.year, date))) continue;
+      if (date + shiftStart < now && career.activity?.id !== 'dayShift') continue;
+      events.push({ minute: date + shiftStart, label: 'Day job shift', amount: wage,
+        detail: `09:00–17:00 · ${career.dayJob.name} · Paid on completion` });
+    }
   }
   if (career.appointment) events.push({ minute: career.appointment.when, label: roleById(career.appointment.role)?.production ?? 'Audition',
     amount: 0, detail: clock(career.appointment.when % day) });

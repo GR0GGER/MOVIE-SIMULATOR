@@ -30,7 +30,7 @@ Agents negotiate a simulated pay uplift and receive 10% on agent-secured booking
 
 ## Acting books and applications
 
-Study for free at either public library or buy a $5 library pass to check out a book for 14 days. Each two-hour study session adds 0.5 Acting up to 25. Paid classes can develop Acting further. An internet café résumé records base Acting plus eight points per screen or stage credit, rounded and capped at 100. The stored value is visible in the playtest and can be improved by updating the résumé. Casting reviews use the résumé snapshot submitted with each application.
+Study for free at either public library or buy a $5 library pass to check out a book for 14 days. Each two-hour study session adds 0.04 Acting up to 25. Twelve sessions would use a full in-game day and add 0.48 Acting. Paid classes can develop Acting further. An internet café résumé records base Acting plus eight points per screen or stage credit, rounded and capped at 100. The stored value is visible in the playtest and can be improved by updating the résumé. Casting reviews use the résumé snapshot submitted with each application.
 
 A signed agent can scout for suitable, currently open roles from Calendar. Results use Acting, credits, résumé strength, city, agent tier and casting windows. The agent can submit the player for a matching role and arrange an audition through the established application and calendar flow. The game uses a bundled film catalog with IMDb title links and simulated casting windows. Live IMDb access and acting specialties are outside this build.
 
@@ -53,3 +53,7 @@ The initial reference includes eight films with IMDb IDs and U.S. release dates.
 ## Develop
 
 Use Node.js 24 and run `npm ci`. Start the development server with `npm run dev` on port 3000. Use `npm test` for the simulation tests and `npm run build` for the portable build. Run `npm run test:browser` after building to exercise the production file in bundled Linux Chromium. On other platforms, set `CHROMIUM_PATH` or run `npx playwright-core install chromium` first. Set `LIVE_STREET_MAP=1` to validate the live street provider instead of the offline career flow.
+
+### Day jobs
+
+Visit an internet café, grocery, electronics shop, or a supported venue on the map to take a day job. Report in person between 08:00 and 09:00 for weekday shifts running 09:00–17:00. Completed shifts pay that evening. A full month covers local rent, 31 days of groceries at three meals a day, and about $15 extra before fares. The Calendar shows shifts and completed wages.

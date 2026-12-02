@@ -1,8 +1,8 @@
 import { cities, isCityId, type CityId } from './cities.ts';
 import { devices, roles, type Role } from './career-data.ts';
 
-import { changeBalance, dateMs, day, epoch, gameDate, monthKey, monthlyRent, settleRent, type FinancialEvent } from './game-calendar.ts';
-export { day } from './game-calendar.ts';
+import { changeBalance, dateMs, day, epoch, gameDate, mealStockCost, monthKey, monthlyRent, settleRent, type FinancialEvent } from './game-calendar.ts';
+export { day, mealStockCost } from './game-calendar.ts';
 export const years = [1996, 2000] as const;
 export type Year = typeof years[number];
 import { isDestination, isPlace, journeyPlan, journeyPosition, needsStreetRoute, placeIds, placePosition, sameDestination, transports, tripPlan, type Coordinates, type Destination, type Journey, type PlaceId, type Transport, type TripPlan } from './mobility.ts';
@@ -14,8 +14,10 @@ import { actingBookCap, bookStudyGain, canReadBorrowedBook, isAtLibrary, makeRes
 import { canonicalAgencyId, agencyById, agencyTier, attendAgencyMeeting, hasStaff, jobById, renewStaff,
   type Agency, type RepresentationApplication, type StaffContract } from './representation.ts';
 
+import { shiftBlock, shiftEnd, shiftPay, validDayJob, type DayJob, type MappedEmployer } from './day-jobs.ts';
+
 export type Speed = 1 | 2 | 3 | 10;
-type ActivityId = 'phone' | 'research' | 'wap' | 'resume' | 'headshot' | 'training' | 'computer' | 'mobile' | 'audition' | 'apply' | 'rest' | 'eat' | 'sms' | 'internet' | 'showreel' | 'agencyResearch' | 'agencyMeeting' | 'legalReview' | 'fitnessTraining' | 'readActing' | 'agentScout';
+type ActivityId = 'phone' | 'research' | 'wap' | 'resume' | 'headshot' | 'training' | 'computer' | 'mobile' | 'audition' | 'apply' | 'rest' | 'eat' | 'sms' | 'internet' | 'showreel' | 'agencyResearch' | 'agencyMeeting' | 'legalReview' | 'fitnessTraining' | 'readActing' | 'agentScout' | 'dayShift';
 type Activity = { id: ActivityId; remaining: number; role?: string; bold?: boolean };
 
 export const activities: Record<ActivityId, { label: string; seconds: number; price: number; place?: PlaceId }> = {
@@ -39,6 +41,7 @@ export const activities: Record<ActivityId, { label: string; seconds: number; pr
   fitnessTraining: { label: 'Training with a personal trainer', seconds: 3600, price: 3500, place: 'school' },
   readActing: { label: 'Studying an acting book', seconds: 7200, price: 0 },
   agentScout: { label: 'Agent is scouting opportunities', seconds: 1800, price: 0 },
+  dayShift: { label: 'Working a day shift', seconds: 28800, price: 0 },
   apply: { label: 'Submitting application', seconds: 600, price: 0 },
 };
 type Outcome = 'exhausted' | 'callback' | 'credit' | 'missed' | 'unprepared' | 'declined';
@@ -50,6 +53,7 @@ type Character = { rested: number; hunger: number; fitness: number; weight: numb
 const starterCharacter: Character = { rested: 90, hunger: 20, fitness: 45, weight: 72, muscle: 29, fat: 14, acting: 5 };
 
 export type Career = {
+  dayJob: DayJob | null; mappedEmployers: MappedEmployer[];
   libraryPass: boolean; bookDue: number | null; agentLeadIds: string[]; agentScoutedAt: number | null;
   creditsEarned: { role: string; minute: number }[];
   calendarOrigin: 'current'; lastWake: number; lastWakeSecond: number;
@@ -68,7 +72,7 @@ export type Career = {
 
 export function createCareer(city: CityId, year: Year): Career {
   return {
-    version: 4, libraryPass: false, bookDue: null, agentLeadIds: [], agentScoutedAt: null, creditsEarned: [], calendarOrigin: 'current', lastWake: 480, lastWakeSecond: 0, mappedGroceries: [], foodStock: 0,
+    version: 4, dayJob: null, mappedEmployers: [], libraryPass: false, bookDue: null, agentLeadIds: [], agentScoutedAt: null, creditsEarned: [], calendarOrigin: 'current', lastWake: 480, lastWakeSecond: 0, mappedGroceries: [], foodStock: 0,
     rentThrough: monthKey(gameDate(year, 0)), rentArrears: 0,
     ledger: [{ minute: 0, label: 'Rent prepaid', amount: 0, detail: `Rent $${monthlyRent(city) / 100}` }],
     internet: false, agenciesResearched: false, agentAgreement: null, managerAgreement: null,
@@ -256,7 +260,6 @@ export function applicationPlace(c: Career, role: Role): PlaceId | null {
 
 export const awakeMinutes = (c: Career) => Math.max(0, Math.floor(((c.minute - c.lastWake) * 60 + c.second - c.lastWakeSecond) / 60));
 export const effectiveActing = (c: Career) => isExhausted(c) ? Math.floor(c.character.acting * 0.3) : c.character.acting;
-export const mealStockCost = 350;
 
 export function groceryAt(c: Career): string | null {
   if (c.journey) return null;
@@ -277,7 +280,7 @@ export function buyGroceries(c: Career, amount: number): Career {
 }
 
 export function startActivity(c: Career, id: ActivityId, options: { role?: string; bold?: boolean } = {}): Career {
-  if (c.journey || c.activity) return c;
+  if (c.journey || c.activity || id === 'dayShift' && shiftBlock(c)) return c;
   if (id === 'eat' && c.foodStock < mealStockCost || (id === 'audition' || id === 'agencyMeeting') && isExhausted(c)) return c;
   if (id === 'headshot' && c.portfolio.headshot || id === 'training' && c.character.acting >= 100
     || id === 'resume' && c.portfolio.resume && resumeValue(c) >= makeResumeValue(c) || id === 'computer' && c.computer
@@ -301,6 +304,7 @@ export function startActivity(c: Career, id: ActivityId, options: { role?: strin
     : id === 'rest' && hasStaff(c, 'household') ? 27000
     : id === 'research' && c.location !== 'home' ? 2700
     : id === 'audition' ? Math.max(0, c.appointment!.when * 60 - (c.minute * 60 + c.second)) + 720
+    : id === 'dayShift' ? (shiftEnd - c.minute % day) * 60 - c.second
     : activity.seconds;
   return { ...changeBalance(c, -activity.price, activity.label), foodStock: c.foodStock - (id === 'eat' ? mealStockCost : 0), activity: { id, remaining: seconds, ...options } };
 }
@@ -313,6 +317,7 @@ function finishActivity(c: Career, activity: Activity): Career {
     case 'resume': return { ...next, portfolio: { ...c.portfolio, resume: true, resumeValue: makeResumeValue(c) } };
     case 'readActing': return c.character.acting >= actingBookCap ? next
       : { ...next, character: { ...c.character, acting: Math.min(actingBookCap, c.character.acting + bookStudyGain) } };
+    case 'dayShift': return changeBalance(next, shiftPay(c), 'Day job wages', c.minute, c.dayJob!.name);
     case 'agentScout': return { ...next, agentLeadIds: scoutRoles(next).map(role => role.id), agentScoutedAt: c.minute };
     case 'headshot': return { ...next, portfolio: { ...c.portfolio, headshot: true } };
     case 'training': return { ...next, character: { ...c.character, acting: Math.min(100, c.character.acting + (c.portfolio.training ? 4 : 8)) }, portfolio: { ...c.portfolio, training: true } };
@@ -367,8 +372,8 @@ export function tick(c: Career): Career {
   if (journey.leg + 1 < plan.legs.length) {
     return { ...next, speed: 1, journey: { ...journey, leg: journey.leg + 1, elapsed: 0 } };
   }
-  const mappedGrocery = next.mappedGroceries.some(store => sameDestination(store.coordinates, journey.destination));
-  const exactVenue = typeof journey.destination !== 'string' && !mappedGrocery && placeIds.find(place =>
+  const mappedVenue = [...next.mappedGroceries, ...next.mappedEmployers].some(venue => sameDestination(venue.coordinates, journey.destination));
+  const exactVenue = typeof journey.destination !== 'string' && !mappedVenue && placeIds.find(place =>
     (place !== 'central-library' || next.city === 'los-angeles') && distanceKm([position, placePosition(next.city, place)]) < 0.025);
   const location = exactVenue || journey.destination;
   next = { ...next, speed: 1, location, journey: null };
@@ -422,6 +427,8 @@ function validActivity(c: Career) {
   const a = c.activity;
   return a === null || !!a && Object.hasOwn(activities, a.id) && Number.isSafeInteger(a.remaining)
     && a.remaining > 0 && (a.id !== 'apply' || typeof a.role === 'string' && !!roleById(a.role))
+    && (a.id !== 'dayShift' || !!c.dayJob && sameDestination(c.location, c.dayJob.location)
+      && c.minute % day >= 8 * 60 && a.remaining === (shiftEnd - c.minute % day) * 60 - c.second)
     && (a.id !== 'agencyMeeting' || typeof a.role === 'string' && !!agencyById(a.role));
 }
 
@@ -432,7 +439,7 @@ export function parseCareer(input: unknown): Career {
     ? { ...source, version: 4, second: 0, speed: 1, journey: null, activity: null,
       discovered: source.location === 'casting' || source.appointment ? ['home', 'casting'] : ['home'] }
     : source;
-  if (c.version === 4) c = { ...c, libraryPass: c.libraryPass ?? false, bookDue: c.bookDue ?? null,
+  if (c.version === 4) c = { ...c, dayJob: c.dayJob ?? null, mappedEmployers: c.mappedEmployers ?? [], libraryPass: c.libraryPass ?? false, bookDue: c.bookDue ?? null,
     agentLeadIds: c.agentLeadIds ?? [], agentScoutedAt: c.agentScoutedAt ?? null, character: c.character ?? { ...starterCharacter },
     creditsEarned: c.creditsEarned ?? [], lastWakeSecond: c.lastWakeSecond ?? 0,
     mappedGroceries: c.mappedGroceries ?? [], phoneOwned: c.phoneOwned ?? true, smsAt: c.smsAt ?? null, internet: c.internet ?? Boolean(c.computer),
@@ -521,7 +528,7 @@ export function parseCareer(input: unknown): Career {
       && (c.appointment.late === undefined || typeof c.appointment.late === 'boolean'))
     && Number.isInteger(c.second) && c.second >= 0 && c.second < 60 && [1, 2, 3, 10].includes(c.speed)
     && Array.isArray(c.discovered) && c.discovered.includes('home') && c.discovered.every(isPlace)
-    && validJourney(c) && validActivity(c) && (!c.journey || !c.activity)
+    && validDayJob(c) && validJourney(c) && validActivity(c) && (!c.journey || !c.activity)
     && (c.outcome === null || ['credit', 'callback', 'missed', 'unprepared', 'declined', 'exhausted'].includes(c.outcome))) return c;
   if ((c.version as number) === 1 || (c.version as number) === 2) {
     const legacy = c as unknown as { version: number; city?: unknown; stage?: unknown };

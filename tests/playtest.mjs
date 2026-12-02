@@ -81,6 +81,15 @@ try {
     const bought = await stored(page);
     assert.equal(bought.cash, starter.cash - 1200);
 
+    await load({ ...bought, minute: 2 * 1440 + 8 * 60 });
+    const job = local.getByRole('region', { name: 'Day job' });
+    await job.getByRole('button', { name: 'Take day job' }).click();
+    await job.getByRole('heading', { name: /Grocery clerk/ }).waitFor();
+    assert.equal((await stored(page)).dayJob.location, 'grocery');
+    await job.getByRole('button', { name: /Clock in/ }).click();
+    await local.getByText(/Working a day shift/).waitFor();
+    assert.equal((await stored(page)).cash, bought.cash);
+
     await load({ ...bought, location: 'home', minute: bought.lastWake + 18 * 60 + 1, manager: true });
     await page.getByText('Exhausted · Professional meetings unavailable').waitFor();
     await local.getByRole('button', { name: 'Eat a meal · $3.50 from food stock' }).click();
@@ -142,7 +151,7 @@ try {
 
     await page.setViewportSize({ width: 390, height: 844 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    console.log('Offline Chromium passed the calendar, location discovery, grocery stock, fatigue, manager recruitment, acting books, résumé scoring, and IMDb-linked agent scouting.');
+    console.log('Offline Chromium passed the calendar, location discovery, grocery stock, day jobs, fatigue, manager recruitment, acting books, résumé scoring, and IMDb-linked agent scouting.');
   }
   assert.deepEqual(errors, []);
 } finally {
