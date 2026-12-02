@@ -1,11 +1,14 @@
+import BundledChromium from '@sparticuz/chromium';
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+const executablePath = process.env.CHROMIUM_PATH ?? (process.platform === 'linux'
+  ? await BundledChromium.executablePath() : undefined);
 const browser = await chromium.launch({
-  executablePath: process.env.CHROMIUM_PATH,
+  executablePath,
   args: ['--enable-unsafe-swiftshader'],
 });
 try {
@@ -15,6 +18,7 @@ try {
   await page.context().setOffline(true);
   await page.goto(pathToFileURL(resolve('dist/index.html')).href);
   await page.locator('.map-canvas[data-ready=true]').waitFor();
+  await page.locator('.street-label', { hasText: 'Sunset Blvd' }).waitFor();
   await page.getByRole('button', { name: 'Show entire world' }).click();
   await page.getByRole('button', { name: 'Select Silverline Casting on map' }).waitFor({ state: 'hidden' });
   assert.equal(await page.locator('.location-status strong').textContent(), 'East Hollywood');

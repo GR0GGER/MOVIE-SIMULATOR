@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { audition, finishTrip, initialSave, parseSave, startTrip, status, distanceKm, route } from '../src/simulation.ts';
+import corridors from '../src/data/hollywood-corridors.json' with { type: 'json' };
+import { audition, finishTrip, initialSave, parseSave, startTrip, status, distanceKm, route, routePosition } from '../src/simulation.ts';
 
 test('travel charges one fare, advances time, and unlocks the audition on arrival', () => {
   assert.strictEqual(audition(initialSave, 'bold'), initialSave);
@@ -23,5 +24,15 @@ test('saves round-trip and reject malformed progression', () => {
 });
 
 test('route distance is measured in kilometers from its geographic coordinates', () => {
-  assert.ok(distanceKm(route) > 3 && distanceKm(route) < 5);
+  assert.ok(distanceKm(route) > 2.9 && distanceKm(route) < 3.1);
+  assert.deepEqual(routePosition(0), route[0]);
+  assert.deepEqual(routePosition(1), route.at(-1));
+});
+
+test('the audition path follows the Sunset Boulevard corridor drawn on the map', () => {
+  const sunset = corridors.features.find(feature => feature.properties.line === '2');
+  const westbound = [...route].reverse();
+  assert.ok(sunset?.geometry.coordinates.some(line => line.some((point, index) =>
+    point[0] === westbound[0][0] && point[1] === westbound[0][1]
+    && westbound.every(([lon, lat], offset) => line[index + offset]?.[0] === lon && line[index + offset]?.[1] === lat))));
 });

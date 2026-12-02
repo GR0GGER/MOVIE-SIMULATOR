@@ -1,13 +1,13 @@
+import { auditionRoute } from './data/audition-route.ts';
+
+export const route = auditionRoute;
+
 export const places = {
-  home: { name: 'East Hollywood', coordinates: [-118.2937, 34.0982] },
-  casting: { name: 'Silverline Casting', coordinates: [-118.3259, 34.0954] },
+  home: { name: 'East Hollywood', coordinates: route[0] },
+  casting: { name: 'Silverline Casting', coordinates: route[route.length - 1] },
 } as const;
 
-export const trip = { minutes: 24, fare: 275, deadline: 9 * 60, appointment: 9 * 60 };
-export const route: [number, number][] = [
-  [...places.home.coordinates], [-118.2937, 34.10165], [-118.3260, 34.10165],
-  [...places.casting.coordinates],
-];
+export const trip = { minutes: 24, fare: 275, appointment: 9 * 60, corridor: 'Sunset Boulevard' };
 
 export function distanceKm(points: readonly (readonly [number, number])[]) {
   const rad = Math.PI / 180;
@@ -17,6 +17,23 @@ export function distanceKm(points: readonly (readonly [number, number])[]) {
       + Math.cos(prevLat * rad) * Math.cos(lat * rad) * Math.sin((lon - prevLon) * rad / 2) ** 2;
     return sum + 6371.0088 * 2 * Math.asin(Math.sqrt(Math.min(1, a)));
   }, 0);
+}
+
+const segmentLengths = route.slice(1).map((point, index) => distanceKm([route[index], point]));
+const tripLength = segmentLengths.reduce((total, segment) => total + segment, 0);
+
+export function routePosition(progress: number): [number, number] {
+  let remaining = progress * tripLength;
+  for (const [index, segment] of segmentLengths.entries()) {
+    if (remaining <= segment && segment > 0) {
+      const [x, y] = route[index];
+      const [nextX, nextY] = route[index + 1];
+      const fraction = remaining / segment;
+      return [x + (nextX - x) * fraction, y + (nextY - y) * fraction];
+    }
+    remaining -= segment;
+  }
+  return places.casting.coordinates;
 }
 
 export type Choice = 'grounded' | 'bold';

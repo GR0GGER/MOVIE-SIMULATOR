@@ -118,7 +118,7 @@ function Game() {
             <div className="action">
               {save.stage === 'home' && <>
                 <div className="route-details"><Bus size={17} /><strong>City bus</strong><span>{trip.minutes} min · {distance} km · {money(trip.fare)}</span></div>
-                <p className="action-note">Estimated arrival <strong>{clock(current.minute + trip.minutes)}</strong></p>
+                <p className="action-note">Via {trip.corridor} · Arrives <strong>{clock(current.minute + trip.minutes)}</strong></p>
                 <button className="primary" onClick={() => { setProgress(0); setSave(startTrip); }}>Start trip <ArrowRight size={18} /></button>
               </>}
               {traveling && <>

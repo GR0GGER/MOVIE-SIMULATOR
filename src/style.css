@@ -56,6 +56,8 @@ h1 { margin: 8px 0 7px; font-family: Georgia, serif; font-weight: 400; font-size
 .map-controls button:hover { background: #344435; color: var(--accent); }
 .map-controls button:focus-visible { outline-offset: -3px; }
 .attribution { bottom: 10px; left: 12px; border-radius: 4px; color: #ccd1c9; font-size: 10px; padding: 3px 6px; }
+.attribution a { color: inherit; }
+.street-label { color: #e0e7dc; font-size: 11px; font-weight: 700; white-space: nowrap; pointer-events: none; text-shadow: 0 1px 3px #101312, 0 0 6px #101312; }
 .map-frame .maplibregl-ctrl-scale { background: #181e1c; border-color: #b4bab1; color: #e0e6dc; }
 .map-label { color: #a1a99d; font-size: 9px; letter-spacing: .12em; font-weight: 700; white-space: nowrap; pointer-events: none; text-shadow: 0 1px 3px #101312, 0 0 6px #101312; }
 .map-label.major { font-size: 13px; letter-spacing: .27em; color: #d3d9cd; }
