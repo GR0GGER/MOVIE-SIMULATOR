@@ -4,7 +4,7 @@ import { fourTrain, sixTrain } from './data/bronx-rail.ts';
 import { cities, type CityId } from './cities.ts';
 import { distanceKm, routePosition } from './simulation.ts';
 
-export const placeIds = ['home', 'casting', 'library', 'photographer', 'school', 'shop', 'post', 'copy', 'representation'] as const;
+export const placeIds = ['home', 'casting', 'library', 'photographer', 'school', 'shop', 'post', 'copy', 'representation', 'grocery', 'central-library'] as const;
 export type PlaceId = typeof placeIds[number];
 export type Coordinates = [number, number];
 export type Destination = PlaceId | Coordinates;
@@ -33,15 +33,18 @@ export const placeDetails = {
   post: { icon: '✉' },
   copy: { icon: '⌨' },
   representation: { icon: '◆' },
+  grocery: { icon: '▤' },
+  'central-library': { icon: '▤' },
 } satisfies Record<PlaceId, { icon: string }>;
 
 export function placeName(city: CityId, place: Destination) {
   if (typeof place !== 'string') return 'Map waypoint';
   switch (place) {
+    case 'grocery': return 'Neighborhood grocery';
     case 'home': return sites[city].home.name ?? 'Starter apartment';
     case 'representation': return 'Representation meeting offices';
     case 'casting': return cities[city].casting;
-    case 'library': return sites[city].library.name!;
+    case 'library': case 'central-library': return sites[city][place].name!;
     case 'photographer': return 'Portrait studio';
     case 'school': return 'Acting school';
     case 'shop': return 'Electronics shop';
@@ -75,6 +78,22 @@ const busStops: Record<CityId, [number, string, Coordinates][]> = {
     [0.9461, 'E 161 St / Morris Av', [-73.918605, 40.82569]],
   ],
 };
+
+export function transitMapPoints(city: CityId) {
+  const local: Array<[string, Coordinates]> = city === 'los-angeles' ? [
+    ['6th / Broadway · Metro Line 4', [-118.25227, 34.046694]],
+    ['Santa Monica / Madison · Metro Line 4', [-118.289121, 34.091001]],
+    ['Santa Monica / Vermont · Metro Line 4', [-118.29203, 34.090771]],
+    ['Santa Monica / Hobart · Metro Line 4', [-118.304446, 34.09093]],
+    ['Santa Monica / Vine · Metro Line 4', [-118.326955, 34.090871]],
+  ] : [
+    ['Hunts Point Av subway', [-73.890442, 40.820819]],
+    ['3 Av–138 St subway', [-73.925386, 40.810282]],
+    ['138 St–Grand Concourse subway', [-73.929689, 40.813091]],
+    ['161 St–Yankee Stadium subway', [-73.925745, 40.827854]],
+  ];
+  return [...local, ...busStops[city].map(([, name, point]): [string, Coordinates] => [name, point])];
+}
 
 export function placeAddress(city: CityId, id: Destination) {
   return typeof id === 'string' ? sites[city][id].address : `${id[1].toFixed(5)}, ${id[0].toFixed(5)}`;
@@ -138,8 +157,8 @@ export function needsStreetRoute(from: Destination, to: Destination) {
 }
 
 function downtownBusPlan(from: PlaceId, to: PlaceId): TripPlan {
-  const startsAtHome = from === 'home';
-  const home = placePosition('los-angeles', 'home');
+  const startsAtHome = ['home', 'grocery', 'central-library'].includes(from);
+  const home = placePosition('los-angeles', startsAtHome ? from : to);
   const venue = placePosition('los-angeles', startsAtHome ? to : from);
   const city = 'los-angeles';
   const stops: [number, string, Coordinates][] = [
@@ -189,7 +208,19 @@ export function tripPlan(city: CityId, from: Destination, destination: Destinati
     return { legs, fare: method === 'walk' ? 0 : 450 + Math.ceil(distance * 160), seconds: legs.reduce((total, leg) => total + leg.seconds, 0) };
   }
   if (method === 'train') return subwayPlan(city, from, destination);
-  if (method === 'bus' && city === 'los-angeles' && (from === 'home' || destination === 'home')) return downtownBusPlan(from, destination);
+  const localDowntown = city === 'los-angeles' && ['home', 'grocery', 'central-library'].includes(from) && ['home', 'grocery', 'central-library'].includes(destination);
+  if (localDowntown) {
+    if (method === 'bus') return null;
+    const a = placePosition(city, from);
+    const b = placePosition(city, destination);
+    const path: Coordinates[] = [a, [b[0], a[1]], b];
+    const distance = distanceKm(path);
+    const leg: Leg = { mode: method, path, seconds: Math.ceil(distance * (method === 'walk' ? 750 : 129)) };
+    const legs: Leg[] = method === 'taxi' ? [{ mode: 'wait', path: [a], seconds: 180, stop: 'Taxi pickup' }, leg] : [leg];
+    return { legs, fare: method === 'taxi' ? 450 + Math.ceil(distance * 160) : 0, seconds: legs.reduce((total, item) => total + item.seconds, 0) };
+  }
+  if (method === 'bus' && city === 'los-angeles' && (['home', 'grocery', 'central-library'].includes(from) || ['home', 'grocery', 'central-library'].includes(destination)))
+    return downtownBusPlan(from, destination);
   const start = sites[city][from].corridor;
   const end = sites[city][destination].corridor;
   const direction = Math.sign(end - start);

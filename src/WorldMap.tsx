@@ -6,7 +6,7 @@ import countries from './data/countries.json';
 import roads from './data/roads.json';
 import corridors from './data/hollywood-corridors.json';
 import { routePosition } from './simulation.ts';
-import { journeyPlan, journeyPosition, placeAddress, placeDetails, placeName, placePosition, type Coordinates, type Destination, type Journey, type PlaceId, type TripPlan } from './mobility.ts';
+import { journeyPlan, journeyPosition, placeAddress, placeDetails, placeName, placePosition, transitMapPoints, type Coordinates, type Destination, type Journey, type PlaceId, type TripPlan } from './mobility.ts';
 import { cities, type CityId } from './cities.ts';
 import { addStreetMap, removeStreetMap, streetGlyphs, streetSource } from './street-map.ts';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -27,7 +27,7 @@ const laLabels: [string, [number, number], boolean?][] = [
 
 export function WorldMap({ cityId, location, discovered, journey, plan, line, waypoint, onSelect, onWaypoint }: {
   cityId: CityId; location: Destination; discovered: PlaceId[]; journey: Journey | null;
-  plan: TripPlan | null; line: [number, number][] | null; waypoint: Coordinates | null; onSelect: (place: PlaceId) => void; onWaypoint: (position: Coordinates) => void;
+  plan: TripPlan | null; line: [number, number][] | null; waypoint: Coordinates | null; onSelect: (place: PlaceId) => void; onWaypoint: (position: Coordinates, groceryName?: string) => void;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MapInstance | null>(null);
@@ -55,6 +55,11 @@ export function WorldMap({ cityId, location, discovered, journey, plan, line, wa
           sources: {
             countries: { type: 'geojson', data: countries as FeatureCollection, maxzoom: 8 },
             corridors: { type: 'geojson', data: corridors as FeatureCollection },
+            transit: { type: 'geojson', data: {
+              type: 'FeatureCollection', features: transitMapPoints(cityId).map(([name, coordinates]) => ({
+                type: 'Feature', properties: { name }, geometry: { type: 'Point', coordinates },
+              })),
+            } },
             roads: { type: 'geojson', data: roads as FeatureCollection },
             'transit-corridor': { type: 'geojson', data: {
               type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: route },
@@ -78,6 +83,8 @@ export function WorldMap({ cityId, location, discovered, journey, plan, line, wa
             { id: 'bronx-corridor', type: 'line', source: 'transit-corridor', minzoom: 10,
               paint: { 'line-color': '#596561', 'line-width': 6 },
               layout: { visibility: cityId === 'new-york' ? 'visible' : 'none' } },
+            { id: 'transit-stops', type: 'circle', source: 'transit', minzoom: 12,
+              paint: { 'circle-radius': 4, 'circle-color': '#7fcaff', 'circle-stroke-color': '#1b3d58', 'circle-stroke-width': 1.5 } },
             { id: 'route-shadow', type: 'line', source: 'route', minzoom: 10,
               layout: { 'line-join': 'round', 'line-cap': 'round', visibility: 'none' }, paint: { 'line-color': '#4f6755', 'line-width': 6 } },
             { id: 'route', type: 'line', source: 'route', minzoom: 10,
@@ -120,8 +127,12 @@ export function WorldMap({ cityId, location, discovered, journey, plan, line, wa
       if ('sourceId' in event && event.sourceId === streetSource && !streetReady) setStreetState('unavailable');
     });
     instance.on('click', event => {
-      const point = event.lngLat.wrap();
-      if (Math.abs(point.lat) <= 85) onWaypoint([point.lng, point.lat]);
+      const layers = ['transit-stops', 'network-transit', 'everyday-places'].filter(id => instance.getLayer(id));
+      const match = layers.length ? instance.queryRenderedFeatures(event.point, { layers })[0] : undefined;
+      const coords = match?.geometry.type === 'Point' ? match.geometry.coordinates : null;
+      const point = coords ? new maplibregl.LngLat(coords[0], coords[1]).wrap() : event.lngLat.wrap();
+      const grocery = ['supermarket', 'convenience', 'grocery', 'greengrocer'].includes(match?.properties?.subclass);
+      if (Math.abs(point.lat) <= 85) onWaypoint([point.lng, point.lat], grocery ? String(match?.properties?.name ?? 'Grocery store') : undefined);
     });
     instance.touchZoomRotate.disableRotation();
     instance.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right');
@@ -181,7 +192,7 @@ export function WorldMap({ cityId, location, discovered, journey, plan, line, wa
       if (pins.current.has(id)) continue;
       const button = document.createElement('button');
       button.type = 'button';
-      button.className = 'destination-pin';
+      button.className = id === 'grocery' ? 'destination-pin pin-amenity' : 'destination-pin';
       button.hidden = instance.getZoom() < 10;
       const name = placeName(cityId, id);
       button.setAttribute('aria-label', `Select ${name} on map`);

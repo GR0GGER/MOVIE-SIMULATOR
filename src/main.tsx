@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowDownToLine, ArrowRight, ArrowUpFromLine, CalendarDays, Clapperboard, Clock3, MapPin, Wallet } from 'lucide-react';
+import { CalendarView } from './CalendarView.tsx';
+import { ManagerDialogue } from './ManagerDialogue.tsx';
+import { monthlyRent, payOverdueRent } from './game-calendar.ts';
 import { RepresentationPanel } from './RepresentationPanel.tsx';
 import { agencyById, hasStaff } from './representation.ts';
 import { CharacterOverview } from './CharacterOverview.tsx';
@@ -8,10 +11,10 @@ import { WorldMap } from './WorldMap.tsx';
 import { cities, type CityId } from './cities.ts';
 import { channels, companies, devices, type Role } from './career-data.ts';
 import {
-  activities, applicationBlock, applicationCost, applicationPlace, availableRoles, canBrowse, castingDates, checkIn,
-  confirm, createCareer, dated, day, decline, departureBlock, discover, getInvitation, parseCareer,
-  responseFor, roleById, startActivity, startJourney, tick, travelPlanFor, years,
-  type Career, type Speed, type Year,
+  activities, applicationBlock, applicationCost, applicationPlace, availableRoles, buyGroceries, canBrowse, castingDates, checkIn,
+  confirm, createCareer, dated, day, decline, departureBlock, discover, getInvitation, groceryAt, parseCareer, recordGrocery,
+  responseFor, roleById, startActivity, startJourney, tick, travelPlanFor, isExhausted, mealStockCost,
+  type Career, type Speed,
 } from './career.ts';
 import { clock, money, distanceKm } from './simulation.ts';
 import { journeyLine, journeyPlan, legName, modeNames, needsStreetRoute, placeAddress, placeName, placePosition, tripPlan, type Coordinates, type Destination, type PlaceId, type Transport, type TripPlan } from './mobility.ts';
@@ -23,6 +26,7 @@ const saveKey = 'hollywood-playtest-v1';
 const transportNames = { bus: modeNames.bus, taxi: modeNames.taxi, train: modeNames.train, walk: modeNames.walk };
 const duration = (seconds: number) => `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, '0')}s`;
 const outcomes = {
+  exhausted: 'You were too exhausted to give a professional audition.',
   credit: 'You earned a credit. It’s now on your résumé.',
   callback: 'Casting kept your details for a callback.',
   missed: 'You missed your appointment. Casting moved on.',
@@ -44,7 +48,8 @@ function loadCareer(): Career | null {
 function Game() {
   const [career, setCareer] = useState(loadCareer);
   const [choosing, setChoosing] = useState(!career);
-  const [year, setYear] = useState<Year>(1996);
+  const [managerOpen, setManagerOpen] = useState(false);
+  const [groceryAmount, setGroceryAmount] = useState('10');
   const [menu, setMenu] = useState<'character' | 'phone'>('character');
   const [tab, setTab] = useState<'overview' | 'portfolio' | 'calendar'>('overview');
   const [browserAt, setBrowserAt] = useState<PlaceId | null>(null);
@@ -97,8 +102,9 @@ function Game() {
     setDestination(place);
     requestAnimationFrame(() => planner.current?.scrollIntoView({ block: 'nearest' }));
   }, []);
-  const selectWaypoint = useCallback((point: Coordinates) => {
+  const selectWaypoint = useCallback((point: Coordinates, groceryName?: string) => {
     setDestination(point);
+    if (groceryName) setCareer(current => current ? recordGrocery(current, point, groceryName) : current);
   }, []);
   function planVisit(place: PlaceId) {
     update(current => discover(current, place));
@@ -109,7 +115,7 @@ function Game() {
     else update(current => startActivity(current, id, { role }));
   }
   function begin(city: CityId) {
-    setCareer(createCareer(city, year)); setChoosing(false); setDestination(null); setBrowserAt(null); setPaused(false); setMenu('character'); setTab('overview'); setCompany(''); setQuery(''); setMessage('');
+    setCareer(createCareer(city, 2000)); setChoosing(false); setDestination(null); setBrowserAt(null); setPaused(false); setMenu('character'); setTab('overview'); setCompany(''); setQuery(''); setMessage('');
   }
   function exportSave() {
     if (!career) return;
@@ -122,7 +128,7 @@ function Game() {
   async function importSave(file?: File) {
     if (!file) return;
     try {
-      if (file.size > 65536) throw new Error('Save file is too large.');
+      if (file.size > 1048576) throw new Error('Save file is too large.');
       setCareer(parseCareer(JSON.parse(await file.text()))); setChoosing(false); setDestination(null); setBrowserAt(null); setMenu('character'); setTab('overview'); setMessage('Save loaded.');
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Could not load save.'); }
   }
@@ -168,6 +174,9 @@ function Game() {
     }
   }
   const busy = !!journey || !!activity;
+  const grocery = career && groceryAt(career);
+  const targetGrocery = Array.isArray(target) ? career?.mappedGroceries.find(store =>
+    store.coordinates[0] === target[0] && store.coordinates[1] === target[1])?.name : undefined;
   const browserAvailable = !!career && canBrowse(career);
   const showingBrowser = browserAvailable && career?.location === browserAt;
   useEffect(() => {
@@ -184,12 +193,14 @@ function Game() {
     const cost = applicationCost(c, role);
     const site = applicationPlace(c, role);
     const needsTrip = !!site && c.location !== site;
+    const knownSite = !!site && c.discovered.includes(site);
     return <article className="listing" key={role.id}>
       <strong>{role.production}</strong><small>{role.role} · {role.openCall ? 'Open casting' : role.access === 'agent' ? 'Agent exclusive' : role.access === 'invite' ? 'Direct offer' : 'Application'}</small>
       {role.historical && <small><a target="_blank" rel="noreferrer" href={`https://www.imdb.com/title/${role.historical.imdb}/releaseinfo/`}>IMDb release</a> {role.historical.release}<br />Estimated casting · {castingDates(role, c.year)}</small>}
       {blocked && <small>{blocked}</small>}
-      <button className="secondary full" disabled={busy || !!blocked && !needsTrip} onClick={() => doWork('apply', site, role.id)}>
-        {needsTrip ? `Find ${placeName(c.city, site!)}` : role.openCall ? 'Get open call details' : channels[role.channel]}{cost ? ` · ${money(cost)}` : ''}
+      <button className="secondary full" disabled={busy || needsTrip && !knownSite || !!blocked && !needsTrip}
+        onClick={() => needsTrip && site ? selectPlace(site) : doWork('apply', site, role.id)}>
+        {needsTrip ? knownSite ? `Plan trip to ${placeName(c.city, site!)}` : 'Look up the venue in the location Browser' : role.openCall ? 'Get open call details' : channels[role.channel]}{cost ? ` · ${money(cost)}` : ''}
       </button>
     </article>;
   }
@@ -203,7 +214,7 @@ function Game() {
       </nav>}
       {career && !choosing && <div className="top-status">
         <span><CalendarDays size={16} /> {dated(career.year, career.minute)}</span>
-        <span><Clock3 size={16} /> <b data-testid="game-clock">{clock(career.minute % day, career.second)}</b></span>
+        <span><Clock3 size={16} /> <b data-testid="game-clock">{clock(career.minute % day)}</b></span>
         <span><Wallet size={16} /> <b>{money(career.cash)}</b></span>
       </div>}
       {career && !choosing && <div className="clock-controls" aria-label="Time controls">
@@ -217,9 +228,7 @@ function Game() {
       {choosing ? <section className="city-picker" aria-labelledby="city-title">
         <h1 id="city-title">Choose your starting city.</h1>
         <p>You’ll start in a shared apartment with limited savings and an entry-level mobile phone.</p>
-        <label className="field">Starting year <select value={year} onChange={event => setYear(Number(event.target.value) as Year)}>
-          {years.map(option => <option key={option}>{option}</option>)}
-        </select></label>
+        <p>January 1, 2000 · Your first month of rent is prepaid.</p>
         <div className="city-options">{(Object.keys(cities) as CityId[]).map(id => <button className="city-option" key={id} onClick={() => begin(id)}>
           <span className="location-icon"><MapPin size={19} /></span>
           <span><strong>{cities[id].name}</strong><small>{cities[id].neighborhood} · {cities[id].housing}</small></span><ArrowRight size={17} />
@@ -229,7 +238,7 @@ function Game() {
         <div className="page-heading"><div><h1>Career map</h1><p>Click the map to plan a trip.</p></div>
           <div className="location-status"><div className="location-icon"><MapPin size={17} /></div><div>
             <small>{journey ? 'IN TRANSIT' : 'YOUR LOCATION'}</small>
-            <strong>{journey ? placeName(career.city, journey.destination) : career.location === 'home' ? city.neighborhood : placeName(career.city, career.location)}</strong>
+            <strong>{journey ? targetGrocery ?? placeName(career.city, journey.destination) : career.location === 'home' ? city.neighborhood : grocery ?? placeName(career.city, career.location)}</strong>
           </div></div>
         </div>
         <div className="workspace">
@@ -237,7 +246,7 @@ function Game() {
             discovered={career.discovered} journey={journey ?? null} plan={showLine ? plan : null} line={line}
             waypoint={Array.isArray(target) ? target : null} onSelect={selectPlace} onWaypoint={selectWaypoint} />
           {target && <section className="assignment trip-planner assignment-body" ref={planner} aria-label="Trip planner">
-                <strong>{placeName(career.city, target)}</strong>
+                <strong>{targetGrocery ?? placeName(career.city, target)}</strong>
                 <small>{placeAddress(career.city, target) ?? 'Game location'}</small>
                 {activeLeg && journey && plan ? <>
                   <p role="status">{legName(activeLeg)} · {duration(activeLeg.seconds - journey.elapsed)} left</p>
@@ -267,18 +276,31 @@ function Game() {
           {!journey && <section className="assignment location-panel" aria-label="Current location">
             <div className="assignment-top"><MapPin size={16} /><span>CURRENT LOCATION</span></div>
             <div className="assignment-body">
-              <h2>{placeName(career.city, career.location)}</h2>
+              <h2>{grocery ?? placeName(career.city, career.location)}</h2>
               {placeAddress(career.city, career.location) && <p className="action-note">{placeAddress(career.city, career.location)}</p>}
               {activity && <p className="action-note" role="status">{activities[activity.id].label} · {duration(activity.remaining)} left</p>}
               <div className="location-options">
                 {typeof career.location !== 'string' && <button className="secondary" disabled={busy} onClick={() => selectPlace('home')}>Plan trip home</button>}
                 {career.location === 'home' && <>
-                  <button className="secondary" disabled={busy} onClick={() => doWork('rest')}>Rest · 1 hour</button>
-                  <button className="secondary" disabled={busy || career.cash < 350} onClick={() => doWork('eat')}>Eat a meal · $3.50</button>
+                  {!career.portfolio.resume && <button className="secondary" disabled={busy} onClick={() => doWork('resume')}>Write a résumé</button>}
+                  <button className="secondary" disabled={busy} onClick={() => doWork('rest')}>Sleep</button>
+                  <button className="secondary" disabled={busy || career.foodStock < mealStockCost} onClick={() => doWork('eat')}>
+                    Eat a meal · {money(mealStockCost)} from food stock</button>
                   {career.computer && !career.internet && <button className="secondary" disabled={busy || career.cash < 1800} onClick={() => doWork('internet')}>Set up dial-up access · $18</button>}
-                  {!browserAvailable && <button className="secondary" disabled={busy} onClick={() => planVisit('library')}>Find the public library</button>}
+                  {career.rentArrears > 0 && <button className="secondary" disabled={busy || career.cash < career.rentArrears}
+                    onClick={() => update(payOverdueRent)}>Pay overdue rent · {money(career.rentArrears)}</button>}
                 </>}
 
+                {grocery && <form className="grocery-form" onSubmit={event => {
+                  event.preventDefault();
+                  update(c => buyGroceries(c, Math.round(Number(groceryAmount) * 100)));
+                }}>
+                  <label className="field">Grocery budget in dollars
+                    <input type="number" min="0.01" step="0.01" max={career.cash / 100} value={groceryAmount}
+                      onChange={event => setGroceryAmount(event.target.value)} />
+                  </label>
+                  <button className="primary" disabled={busy || Number(groceryAmount) <= 0 || Math.round(Number(groceryAmount) * 100) > career.cash}>Buy groceries</button>
+                </form>}
                 {career.location === 'photographer' && <button className="secondary" disabled={busy || career.portfolio.headshot || career.cash < 5000} onClick={() => doWork('headshot')}>
                   {career.portfolio.headshot ? 'Headshots ready' : 'Take headshots · $50'}</button>}
                 {career.location === 'school' && <><button className="secondary" disabled={busy || career.portfolio.training || career.cash < 3000} onClick={() => doWork('training')}>
@@ -294,8 +316,8 @@ function Game() {
                     {career.mobile ? 'WAP handset owned' : `Buy a WAP handset · ${money(devices.mobile.cost)}`}</button>}
                 </>}
                 {career.location === 'casting' && (appointment?.arrived ? <>
-                  <button className="primary" disabled={busy} onClick={() => update(c => startActivity(c, 'audition', { bold: false }))}>Give a grounded read</button>
-                  <button className="secondary" disabled={busy} onClick={() => update(c => startActivity(c, 'audition', { bold: true }))}>Try a bolder take</button>
+                  <button className="primary" disabled={busy || isExhausted(career)} onClick={() => update(c => startActivity(c, 'audition', { bold: false }))}>Give a grounded read</button>
+                  <button className="secondary" disabled={busy || isExhausted(career)} onClick={() => update(c => startActivity(c, 'audition', { bold: true }))}>Try a bolder take</button>
                 </> : <button className="secondary" disabled={busy || !!departureBlock(career)} onClick={() => update(checkIn)}>Check in</button>)}
               </div>
               {career.location === 'representation' && <button className="secondary" disabled={busy || career.legalBrief || career.cash < 6000}
@@ -303,8 +325,13 @@ function Game() {
               {career.location === 'representation' && career.representation.filter(record =>
                 record.decision === 'invited' && record.meeting === 'pending' && career.minute >= record.reply
                 && (agencyById(record.agency)?.kind === 'agent' ? !career.agent : !career.manager)).map(record =>
-                <button className="secondary" key={record.agency} disabled={busy} onClick={() => doWork('agencyMeeting', 'representation', record.agency)}>
+                <button className="secondary" key={record.agency} disabled={busy || isExhausted(career)} onClick={() => doWork('agencyMeeting', 'representation', record.agency)}>
                   Meet {agencyById(record.agency)?.name}</button>)}
+              {career.location === 'home' && <p className="action-note">Food stock {money(career.foodStock)} · Rent {money(monthlyRent(career.city))} per month</p>}
+              {grocery && <p className="action-note">Food stock {money(career.foodStock)} · Each meal at home uses {money(mealStockCost)} of stock.</p>}
+              {isExhausted(career) && (career.location === 'casting' || career.location === 'representation') &&
+                <p className="fatigue-alert">Too tired for a professional meeting. Sleep before attending.</p>}
+              {career.location === 'representation' && career.manager && <button className="secondary" onClick={() => setManagerOpen(true)}>Talk to your manager</button>}
               {career.location === 'post' && (() => {
                 const roles = availableRoles(career).filter(role => applicationPlace(career, role) === 'post');
                 return roles.length ? roles.map(role => listing(career, role)) : <p className="action-note">No applications to submit here yet.</p>;
@@ -321,6 +348,14 @@ function Game() {
                     <button className="secondary" disabled={busy || career.agenciesResearched} onClick={() => doWork('agencyResearch')}>
                       {career.agenciesResearched ? 'Agencies researched' : 'Research talent agencies and managers'}</button>
                   </div>
+                  <h3>Local directory</h3>
+                  <div className="directory-actions">
+                    {(['photographer', 'school', 'shop', 'post', 'copy', 'grocery', 'representation'] as const).map(place =>
+                      <button key={place} className="secondary" disabled={busy} onClick={() => planVisit(place)}>
+                        {placeName(career.city, place)}</button>)}
+                  </div>
+                  <RepresentationPanel career={career} busy={busy} onUpdate={update} onVisitOffice={() => planVisit('representation')} />
+
                   {career.researched && <>
                     <label className="field">Search casting listings <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Production, role or company" /></label>
                     <label className="field">Company directory <select value={company} onChange={event => setCompany(event.target.value)}>
@@ -343,9 +378,10 @@ function Game() {
             </nav>}
             <div className="assignment-body">
               {activity && journey && <p className="action-note" role="status">{activities[activity.id].label} · {duration(activity.remaining)} left</p>}
-              {menu === 'character' && tab === 'overview' && <CharacterOverview character={career.character} />}
+              {menu === 'character' && tab === 'overview' && <CharacterOverview career={career} />}
               {menu === 'phone' && career.phoneOwned && <>
                 <h2>{career.mobile ? devices.mobile.title : devices.basic.title}</h2>
+                {career.manager && <button className="secondary" onClick={() => setManagerOpen(true)}>Call your manager</button>}
                 <p className="action-note">Calls and SMS.{career.mobile && ' WAP access to the casting bulletin.'}</p>
                 <div className="phone-actions">
                   <button className="secondary" disabled={busy || career.cash < 10 || career.smsAt !== null} onClick={() => doWork('sms')}>Text casting information · $0.10</button>
@@ -365,35 +401,24 @@ function Game() {
                 </article>) : <p className="action-note">No messages yet.</p>}
               </>}
               {menu === 'character' && tab === 'portfolio' && <>
-                <h2>Build your portfolio</h2>
-                <p className="action-note">Credits {career.portfolio.credits} · Reel {career.portfolio.reel ? 'ready' : 'unavailable'}</p>
-                <button className="secondary full" disabled={busy || career.portfolio.resume} onClick={() => doWork('resume')}>
-                  {career.portfolio.resume ? 'Résumé ready' : 'Write a résumé · 30 min'}</button>
-                {career.location !== 'photographer' && <button className="secondary full" disabled={busy || career.portfolio.headshot || career.cash < 5000} onClick={() => doWork('headshot', 'photographer')}>
-                  {career.portfolio.headshot ? 'Headshots ready' : 'Find a photographer'}</button>}
-                {career.location !== 'school' && <button className="secondary full" disabled={busy || career.portfolio.training || career.cash < 3000} onClick={() => doWork('training', 'school')}>
-                  {career.portfolio.training ? 'Acting class completed' : 'Find an acting school'}</button>}
-                {career.location !== 'school' && !career.portfolio.reel && <button className="secondary full" disabled={busy || !career.portfolio.training}
-                  onClick={() => planVisit('school')}>Find a place to record a showreel</button>}
-                <h3>Professional services and equipment</h3>
-                {career.location !== 'shop' && <button className="secondary full" disabled={busy || career.computer || career.cash < devices.computer.cost} onClick={() => doWork('computer', 'shop')}>
-                  {career.computer ? 'Home computer owned' : 'Find a computer shop'}</button>}
-                {career.year >= 2000 && career.location !== 'shop' && <button className="secondary full" disabled={busy || career.mobile || career.cash < devices.mobile.cost} onClick={() => doWork('mobile', 'shop')}>
-                  {career.mobile ? 'WAP handset owned' : 'Find a phone shop'}</button>}
-                {career.location !== 'representation' && !career.legalBrief && <button className="secondary full" disabled={busy}
-                  onClick={() => planVisit('representation')}>Find an entertainment lawyer</button>}
-                {career.location !== 'school' && <button className="secondary full" disabled={busy}
-                  onClick={() => planVisit('school')}>Find a personal trainer</button>}
-                <RepresentationPanel career={career} busy={busy} onUpdate={update}
-                  onFindComputer={() => planVisit('library')} onVisitOffice={() => planVisit('representation')} />
-                {career.agent && <section aria-label="Agent leads">
-                  <h3>Agent leads</h3>
-                  {availableRoles(career).filter(role => role.access === 'agent').map(role => listing(career, role))}
-                </section>}
+                <h2>Portfolio</h2>
+                <dl className="portfolio-record">
+                  {([
+                    ['Résumé', career.portfolio.resume], ['Professional headshots', career.portfolio.headshot],
+                    ['Acting training', career.portfolio.training], ['Showreel', career.portfolio.reel],
+                  ] as const).map(([label, earned]) => <div key={label}><dt>{label}</dt><dd>{earned ? 'Completed' : 'Pending'}</dd></div>)}
+                  <div><dt>Screen and stage credits</dt><dd>{career.portfolio.credits}</dd></div>
+                </dl>
+                {career.creditsEarned.length > 0 && <ul className="credit-list">{career.creditsEarned.map((credit, index) =>
+                  <li key={index}>{roleById(credit.role)?.production} · {dated(career.year, credit.minute)}</li>)}</ul>}
               </>}
               {menu === 'character' && tab === 'calendar' && <>
-                <h2>Appointments</h2>
+                <CalendarView career={career} />
+                <h3>Appointments and invitations</h3>
                 {!appointment && <p className="action-note">No scheduled appointments.</p>}
+                {career.agent && <section aria-label="Agent leads"><h3>Agent leads</h3>
+                  {availableRoles(career).filter(role => role.access === 'agent').map(role => listing(career, role))}
+                </section>}
                 {career.outcome && <p className="arrived" role="status">{outcomes[career.outcome]}</p>}
                 {appointment && <article className="listing">
                   <strong>{roleById(appointment.role)?.production}</strong>
@@ -422,7 +447,8 @@ function Game() {
           </section>
         </div>
       </>}
-      <footer><div className="legend">{career && !choosing && <><span><i className="dot" /> You</span>{line && <span><i className="line" /> Planned route</span>}</>}</div>
+      <footer><div className="legend">{career && !choosing && <><span><i className="dot" /> You</span><span><i className="map-legend-key transit" /> Transit</span>
+        <span><i className="map-legend-key everyday" /> Everyday places</span>{line && <span><i className="line" /> Planned route</span>}</>}</div>
         <div className="save-tools"><span className="notice" role="status">{message}</span>
           <input type="file" accept=".json,application/json" hidden ref={upload} onChange={event => {
             void importSave(event.target.files?.[0]); event.target.value = '';
@@ -433,6 +459,7 @@ function Game() {
         </div>
       </footer>
     </main>
+    {career?.manager && managerOpen && <ManagerDialogue career={career} onUpdate={update} onClose={() => setManagerOpen(false)} />}
   </div>;
 }
 

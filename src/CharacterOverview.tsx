@@ -1,12 +1,16 @@
-import type { Career } from './career.ts';
+import { awakeMinutes, effectiveActing, isExhausted, type Career } from './career.ts';
 
-export function CharacterOverview({ character }: { character: Career['character'] }) {
-  const { rested, hunger, fitness, weight, muscle, fat, acting } = character;
+export function CharacterOverview({ career }: { career: Career }) {
+  const { rested, hunger, fitness, weight, muscle, fat, acting } = career.character;
+  const exhausted = isExhausted(career);
+  const awake = awakeMinutes(career);
   return <>
     <div className="panel-heading"><h2>Character</h2></div>
     <div className="character-grid">
       <section className="stat-card" aria-label="Condition">
         <h3>Condition</h3>
+        <p className="action-note">Awake for {Math.floor(awake / 60)}h {awake % 60}m</p>
+        {exhausted && <p className="action-note fatigue-alert">Exhausted · Professional meetings unavailable</p>}
         <dl>{([['Rested', rested], ['Hunger', hunger], ['Fitness', fitness]] as const).map(([label, amount]) =>
           <div className="stat-row" key={label}>
             <dt>{label}</dt><dd>{amount}%</dd>
@@ -23,7 +27,7 @@ export function CharacterOverview({ character }: { character: Career['character'
       </section>
       <section className="stat-card" aria-label="Skills">
         <h3>Skills</h3>
-        <dl><div className="stat-row"><dt>Acting</dt><dd>{acting} / 100</dd><meter min={0} max={100} value={acting} aria-label="Acting" /></div></dl>
+        <dl><div className="stat-row"><dt>Acting</dt><dd>{effectiveActing(career)} / 100{exhausted && ` · Base ${acting}`}</dd><meter min={0} max={100} value={effectiveActing(career)} aria-label="Acting" /></div></dl>
       </section>
     </div>
   </>;

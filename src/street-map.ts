@@ -36,6 +36,29 @@ const streetLayers: LayerSpecification[] = [
     },
   },
   {
+    id: 'network-transit', type: 'circle', source: streetSource, 'source-layer': 'poi', minzoom: 14,
+    filter: ['match', ['get', 'class'], ['bus', 'rail', 'entrance'], true, false],
+    paint: { 'circle-color': '#7fcaff', 'circle-radius': 3.5, 'circle-stroke-color': '#1b3d58', 'circle-stroke-width': 1.4 },
+  },
+  {
+    id: 'everyday-places', type: 'circle', source: streetSource, 'source-layer': 'poi', minzoom: 14,
+    filter: ['match', ['get', 'subclass'],
+      ['cafe', 'restaurant', 'fast_food', 'hairdresser', 'beauty', 'fitness_centre', 'gym', 'nightclub', 'supermarket', 'convenience', 'grocery', 'greengrocer'],
+      true, false],
+    paint: { 'circle-color': '#f4f3ea', 'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, 3.5, 16, 6],
+      'circle-stroke-color': '#474c46', 'circle-stroke-width': 1.4 },
+  },
+  {
+    id: 'everyday-symbols', type: 'symbol', source: streetSource, 'source-layer': 'poi', minzoom: 16,
+    layout: {
+      'text-field': ['match', ['get', 'subclass'],
+        'cafe', 'C', ['restaurant', 'fast_food'], 'R', ['hairdresser', 'beauty'], 'H',
+        ['fitness_centre', 'gym'], 'G', 'nightclub', 'N', ['supermarket', 'convenience', 'grocery', 'greengrocer'], 'S', ''],
+      'text-font': ['Noto Sans Regular'], 'text-size': 8, 'text-allow-overlap': true,
+    },
+    paint: { 'text-color': '#283126' },
+  },
+  {
     id: 'real-street-names', type: 'symbol', source: streetSource, 'source-layer': 'transportation_name', minzoom: 13,
     layout: {
       'symbol-placement': 'line', 'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name']],

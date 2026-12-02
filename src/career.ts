@@ -1,14 +1,15 @@
 import { cities, isCityId, type CityId } from './cities.ts';
 import { devices, roles, type Role } from './career-data.ts';
 
-export const day = 1440;
+import { changeBalance, dateMs, day, epoch, gameDate, monthKey, monthlyRent, settleRent, type FinancialEvent } from './game-calendar.ts';
+export { day } from './game-calendar.ts';
 export const years = [1996, 2000] as const;
 export type Year = typeof years[number];
-import { isDestination, isPlace, journeyPlan, journeyPosition, needsStreetRoute, placeIds, placePosition, sameDestination, transports, tripPlan, type Destination, type Journey, type PlaceId, type Transport, type TripPlan } from './mobility.ts';
+import { isDestination, isPlace, journeyPlan, journeyPosition, needsStreetRoute, placeIds, placePosition, sameDestination, transports, tripPlan, type Coordinates, type Destination, type Journey, type PlaceId, type Transport, type TripPlan } from './mobility.ts';
 
 import { distanceKm } from './simulation.ts';
-import { canBrowse } from './career-access.ts';
-export { canBrowse } from './career-access.ts';
+import { canBrowse, isExhausted } from './career-access.ts';
+export { canBrowse, isExhausted } from './career-access.ts';
 import { agencyById, agencyTier, attendAgencyMeeting, hasStaff, jobById, renewStaff,
   type Agency, type RepresentationApplication, type StaffContract } from './representation.ts';
 
@@ -26,8 +27,8 @@ export const activities: Record<ActivityId, { label: string; seconds: number; pr
   computer: { label: 'Buying a computer', seconds: 2700, price: devices.computer.cost, place: 'shop' },
   mobile: { label: 'Buying a WAP handset', seconds: 1800, price: devices.mobile.cost, place: 'shop' },
   audition: { label: 'Reading for the role', seconds: 720, price: 0, place: 'casting' },
-  rest: { label: 'Resting', seconds: 3600, price: 0, place: 'home' },
-  eat: { label: 'Eating a meal', seconds: 900, price: 350, place: 'home' },
+  rest: { label: 'Sleeping', seconds: 28800, price: 0, place: 'home' },
+  eat: { label: 'Eating a meal', seconds: 900, price: 0, place: 'home' },
   sms: { label: 'Sending an SMS', seconds: 45, price: 10 },
   internet: { label: 'Setting up dial-up access', seconds: 1800, price: 1800, place: 'home' },
   showreel: { label: 'Recording a showreel scene', seconds: 3600, price: 0, place: 'school' },
@@ -37,7 +38,7 @@ export const activities: Record<ActivityId, { label: string; seconds: number; pr
   fitnessTraining: { label: 'Training with a personal trainer', seconds: 3600, price: 3500, place: 'school' },
   apply: { label: 'Submitting application', seconds: 600, price: 0 },
 };
-type Outcome = 'callback' | 'credit' | 'missed' | 'unprepared' | 'declined';
+type Outcome = 'exhausted' | 'callback' | 'credit' | 'missed' | 'unprepared' | 'declined';
 type Application = { role: string; response: number; score: number; submittedByAgent?: boolean };
 type Invitation = { role: string; when: number; deadline: number; moved: boolean };
 type Appointment = Invitation & { arrived: boolean; late?: boolean };
@@ -46,6 +47,9 @@ type Character = { rested: number; hunger: number; fitness: number; weight: numb
 const starterCharacter: Character = { rested: 90, hunger: 20, fitness: 45, weight: 72, muscle: 29, fat: 14, acting: 5 };
 
 export type Career = {
+  creditsEarned: { role: string; minute: number }[];
+  calendarOrigin: 'current'; lastWake: number; lastWakeSecond: number;
+  mappedGroceries: { name: string; coordinates: Coordinates }[]; foodStock: number; rentThrough: number; rentArrears: number; ledger: FinancialEvent[];
   internet: boolean; agenciesResearched: boolean; agentAgreement: Agency['id'] | null; managerAgreement: Agency['id'] | null;
   representation: RepresentationApplication[]; staff: StaffContract[];
   legalBrief: boolean;
@@ -60,8 +64,11 @@ export type Career = {
 
 export function createCareer(city: CityId, year: Year): Career {
   return {
-    version: 4, internet: false, agenciesResearched: false, agentAgreement: null, managerAgreement: null,
-    representation: [], staff: [], legalBrief: false, lastPay: null, character: { ...starterCharacter }, phoneOwned: true, smsAt: null, second: 0, speed: 1, discovered: ['home'], journey: null, activity: null, city, year, minute: 480, cash: cities[city].savings, computer: false,
+    version: 4, creditsEarned: [], calendarOrigin: 'current', lastWake: 480, lastWakeSecond: 0, mappedGroceries: [], foodStock: 0,
+    rentThrough: monthKey(gameDate(year, 0)), rentArrears: 0,
+    ledger: [{ minute: 0, label: 'Rent prepaid', amount: 0, detail: `Rent $${monthlyRent(city) / 100}` }],
+    internet: false, agenciesResearched: false, agentAgreement: null, managerAgreement: null,
+    representation: [], staff: [], legalBrief: false, lastPay: null, character: { ...starterCharacter }, phoneOwned: true, smsAt: null, second: 0, speed: 1, discovered: city === 'los-angeles' ? ['home', 'library', 'central-library'] : ['home', 'library'], journey: null, activity: null, city, year, minute: 480, cash: cities[city].savings, computer: false,
     mobile: false, researched: false, phoneBook: false, agent: false, manager: false,
     portfolio: { resume: false, headshot: false, training: false, reel: false, credits: 0 },
     applications: [], declined: [], appointment: null, location: 'home', outcome: null,
@@ -69,12 +76,11 @@ export function createCareer(city: CityId, year: Year): Career {
 }
 
 export const roleById = (id: string) => roles.find(role => role.id === id);
-const epoch = (year: Year) => Date.UTC(year, 2, 18);
-const dateMs = 86400000;
 
+
+const dateFormatter = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' });
 export function dated(year: Year, minute: number) {
-  return new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' })
-    .format(epoch(year) + Math.floor(minute / day) * dateMs);
+  return dateFormatter.format(gameDate(year, minute));
 }
 
 function castingPeriod(role: Role, year: Year): [number, number] {
@@ -137,7 +143,7 @@ export function apply(c: Career, role: Role): Career {
   if (applicationBlock(c, role)) return c;
   const cost = applicationCost(c, role);
   const score = portfolioScore(c);
-  const next = { ...c, cash: c.cash - cost };
+  const next = changeBalance(c, -cost, 'Casting submission');
   return { ...next, applications: [
     ...c.applications.filter(entry => entry.role !== role.id),
     { role: role.id, response: c.minute + role.reply * day + (role.reply ? (c.agent ? 30 : 60) : 0), score, submittedByAgent: role.channel === 'agent' && c.agent },
@@ -179,10 +185,11 @@ export function decline(c: Career, role: string): Career {
 
 export function advance(c: Career, minutes: number): Career {
   const minute = c.minute + minutes;
+  const advanced = settleRent({ ...c, minute });
   if (c.appointment && c.activity?.id !== 'audition' && minute > c.appointment.when + 10) {
-    return { ...decline(c, c.appointment.role), minute, appointment: null, outcome: 'missed' };
+    return { ...decline(advanced, c.appointment.role), appointment: null, outcome: 'missed' };
   }
-  return { ...c, minute };
+  return advanced;
 }
 
 export function discover(c: Career, location: PlaceId): Career {
@@ -192,6 +199,7 @@ export function discover(c: Career, location: PlaceId): Career {
 export function departureBlock(c: Career) {
   const appointment = c.appointment;
   if (!appointment || appointment.arrived) return 'No appointment requiring travel';
+  if (isExhausted(c)) return 'Too tired to attend. Sleep before the appointment.';
   if (Math.floor(c.minute / day) !== Math.floor(appointment.when / day)) return 'Travel on the appointment date';
   return '';
 }
@@ -207,7 +215,7 @@ export function startJourney(c: Career, destination: Destination, method: Transp
   const basePlan = provided ?? tripPlan(c.city, c.location, destination, method);
   const plan = basePlan && travelPlanFor(c, basePlan, method);
   if (!plan || plan.fare > c.cash || needsStreetRoute(c.location, destination) && !plan.legs.some(leg => leg.routed)) return c;
-  return { ...c, cash: c.cash - plan.fare, speed: 1, journey: { from: c.location, destination, method, leg: 0, elapsed: 0, plan } };
+  return { ...changeBalance(c, -plan.fare, 'Travel fare'), speed: 1, journey: { from: c.location, destination, method, leg: 0, elapsed: 0, plan } };
 }
 
 export function checkIn(c: Career): Career {
@@ -224,8 +232,31 @@ export function applicationPlace(c: Career, role: Role): PlaceId | null {
   return null;
 }
 
+export const awakeMinutes = (c: Career) => Math.max(0, Math.floor(((c.minute - c.lastWake) * 60 + c.second - c.lastWakeSecond) / 60));
+export const effectiveActing = (c: Career) => isExhausted(c) ? Math.floor(c.character.acting * 0.3) : c.character.acting;
+export const mealStockCost = 350;
+
+export function groceryAt(c: Career): string | null {
+  if (c.journey) return null;
+  if (c.location === 'grocery') return 'Neighborhood grocery';
+  return Array.isArray(c.location)
+    ? c.mappedGroceries.find(store => sameDestination(store.coordinates, c.location))?.name ?? null : null;
+}
+
+export function recordGrocery(c: Career, coordinates: Coordinates, name: string): Career {
+  if (c.mappedGroceries.some(store => sameDestination(store.coordinates, coordinates))) return c;
+  const label = name.trim().slice(0, 100) || 'Grocery store';
+  return { ...c, mappedGroceries: [...c.mappedGroceries, { name: label, coordinates }] };
+}
+
+export function buyGroceries(c: Career, amount: number): Career {
+  if (!groceryAt(c) || c.activity || !Number.isSafeInteger(amount) || amount <= 0 || amount > c.cash) return c;
+  return { ...changeBalance(c, -amount, 'Groceries'), foodStock: c.foodStock + amount };
+}
+
 export function startActivity(c: Career, id: ActivityId, options: { role?: string; bold?: boolean } = {}): Career {
   if (c.journey || c.activity) return c;
+  if (id === 'eat' && c.foodStock < mealStockCost || (id === 'audition' || id === 'agencyMeeting') && isExhausted(c)) return c;
   if (id === 'headshot' && c.portfolio.headshot || id === 'training' && c.portfolio.training
     || id === 'resume' && c.portfolio.resume || id === 'computer' && c.computer
     || id === 'mobile' && (c.mobile || c.year < 2000) || id === 'legalReview' && c.legalBrief) return c;
@@ -243,11 +274,11 @@ export function startActivity(c: Career, id: ActivityId, options: { role?: strin
   if (c.cash < activity.price) return c;
   const seconds = id === 'phone' && hasStaff(c, 'assistant') ? 450
     : id === 'eat' && hasStaff(c, 'chef') ? 450
-    : id === 'rest' && hasStaff(c, 'household') ? 2700
+    : id === 'rest' && hasStaff(c, 'household') ? 27000
     : id === 'research' && c.location !== 'home' ? 2700
     : id === 'audition' ? Math.max(0, c.appointment!.when * 60 - (c.minute * 60 + c.second)) + 720
     : activity.seconds;
-  return { ...c, cash: c.cash - activity.price, activity: { id, remaining: seconds, ...options } };
+  return { ...changeBalance(c, -activity.price, activity.label), foodStock: c.foodStock - (id === 'eat' ? mealStockCost : 0), activity: { id, remaining: seconds, ...options } };
 }
 
 function finishActivity(c: Career, activity: Activity): Career {
@@ -260,7 +291,7 @@ function finishActivity(c: Career, activity: Activity): Career {
     case 'training': return { ...next, character: { ...c.character, acting: Math.min(100, c.character.acting + 8) }, portfolio: { ...c.portfolio, training: true } };
     case 'computer': return { ...next, computer: true };
     case 'mobile': return { ...next, phoneOwned: true, mobile: true };
-    case 'rest': return { ...next, character: { ...c.character, rested: Math.min(100, c.character.rested + 20) } };
+    case 'rest': return { ...next, character: { ...c.character, rested: 100 }, lastWake: c.minute, lastWakeSecond: c.second };
     case 'eat': return { ...next, character: { ...c.character, hunger: Math.max(0, c.character.hunger - 40) } };
     case 'internet': return { ...next, internet: true };
     case 'showreel': return { ...next, portfolio: { ...c.portfolio, reel: true } };
@@ -283,13 +314,14 @@ function finishActivity(c: Career, activity: Activity): Career {
 export function tick(c: Career): Career {
   let next = c.second === 59 ? { ...advance(c, 1), second: 0 } : { ...c, second: c.second + 1 };
   if (next.second === 0) next = renewStaff(next);
+  if (next.second === 0 && next.minute % 12 === 0) {
+    next = { ...next, character: { ...next.character,
+      rested: next.activity?.id === 'rest' ? next.character.rested : Math.max(0, next.character.rested - 1),
+      hunger: Math.min(100, next.character.hunger + 1) } };
+  }
   if (next.activity) {
     const activity = { ...next.activity, remaining: next.activity.remaining - 1 };
     return activity.remaining ? { ...next, activity } : finishActivity(next, activity);
-  }
-  if (next.second === 0 && next.minute % 12 === 0) {
-    next = { ...next, character: { ...next.character, rested: Math.max(0, next.character.rested - 1),
-      hunger: Math.min(100, next.character.hunger + 1) } };
   }
   if (!next.journey) return next;
   const journey = next.journey;
@@ -298,6 +330,7 @@ export function tick(c: Career): Career {
   const progress = { ...journey, elapsed: journey.elapsed + 1 };
   const position = journeyPosition(next.city, progress);
   for (const place of placeIds) {
+    if (place === 'central-library' && next.city !== 'los-angeles') continue;
     if (!next.discovered.includes(place) && distanceKm([position, placePosition(next.city, place)]) <= 0.06)
       next = discover(next, place);
   }
@@ -307,8 +340,9 @@ export function tick(c: Career): Career {
   if (journey.leg + 1 < plan.legs.length) {
     return { ...next, speed: 1, journey: { ...journey, leg: journey.leg + 1, elapsed: 0 } };
   }
-  const exactVenue = typeof journey.destination !== 'string' && placeIds.find(place =>
-    distanceKm([position, placePosition(next.city, place)]) < 0.025);
+  const mappedGrocery = next.mappedGroceries.some(store => sameDestination(store.coordinates, journey.destination));
+  const exactVenue = typeof journey.destination !== 'string' && !mappedGrocery && placeIds.find(place =>
+    (place !== 'central-library' || next.city === 'los-angeles') && distanceKm([position, placePosition(next.city, place)]) < 0.025);
   const location = exactVenue || journey.destination;
   next = { ...next, speed: 1, location, journey: null };
   return location === 'casting' ? checkIn(next) : next;
@@ -319,7 +353,8 @@ export function readForRole(c: Career, bold: boolean): Career {
   if (!appointment?.arrived) return c;
   const role = roleById(appointment.role);
   const prepared = role ? requirementMet(c, role) : true;
-  const earnsCredit = prepared && !appointment.late && (!bold || c.portfolio.training || role?.openCall);
+  const exhausted = isExhausted(c);
+  const earnsCredit = !exhausted && prepared && !appointment.late && (!bold || c.portfolio.training || role?.openCall);
   const credits = c.portfolio.credits + Number(earnsCredit);
   const basePay = earnsCredit ? role?.pay ?? 12500 : 0;
   const application = c.applications.find(app => app.role === appointment.role);
@@ -329,10 +364,11 @@ export function readForRole(c: Career, bold: boolean): Career {
   const agent = represented ? Math.round(gross * 0.1) : 0;
   const manager = c.manager ? Math.round(gross * (agencyById(c.managerAgreement ?? '')?.commission ?? 12) / 100) : 0;
   return {
-    ...decline(c, appointment.role), cash: c.cash + gross - agent - manager,
+    ...changeBalance(decline(c, appointment.role), gross - agent - manager, 'Acting booking'),
     lastPay: gross ? { gross, agent, manager, negotiated } : c.lastPay,
+    creditsEarned: earnsCredit ? [...c.creditsEarned, { role: appointment.role, minute: c.minute }] : c.creditsEarned,
     character: { ...c.character, acting: Math.min(100, c.character.acting + 2) },
-    appointment: null, outcome: !prepared ? 'unprepared' : earnsCredit ? 'credit' : 'callback',
+    appointment: null, outcome: exhausted ? 'exhausted' : !prepared ? 'unprepared' : earnsCredit ? 'credit' : 'callback',
     portfolio: { ...c.portfolio, credits, reel: c.portfolio.reel || credits >= 2 },
   };
 }
@@ -370,9 +406,26 @@ export function parseCareer(input: unknown): Career {
       discovered: source.location === 'casting' || source.appointment ? ['home', 'casting'] : ['home'] }
     : source;
   if (c.version === 4) c = { ...c, character: c.character ?? { ...starterCharacter },
-    phoneOwned: c.phoneOwned ?? true, smsAt: c.smsAt ?? null, internet: c.internet ?? Boolean(c.computer),
+    creditsEarned: c.creditsEarned ?? [], lastWakeSecond: c.lastWakeSecond ?? 0,
+    mappedGroceries: c.mappedGroceries ?? [], phoneOwned: c.phoneOwned ?? true, smsAt: c.smsAt ?? null, internet: c.internet ?? Boolean(c.computer),
     agenciesResearched: c.agenciesResearched ?? false, agentAgreement: c.agentAgreement ?? null,
     managerAgreement: c.managerAgreement ?? null, representation: c.representation ?? [], staff: c.staff ?? [], lastPay: c.lastPay ?? null, legalBrief: c.legalBrief ?? false };
+  if (c.version === 4 && c.calendarOrigin !== 'current' && isCityId(c.city) && years.includes(c.year) && Number.isSafeInteger(c.minute)
+    && Array.isArray(c.discovered) && Array.isArray(c.applications) && c.applications.every(Boolean)
+    && Array.isArray(c.representation) && c.representation.every(Boolean) && Array.isArray(c.staff) && c.staff.every(Boolean)) {
+    const offset = c.year === 2000 ? 77 * day : 0;
+    const minute = c.minute + offset;
+    c = { ...c, calendarOrigin: 'current', minute, lastWake: minute, lastWakeSecond: c.second, foodStock: 0,
+      rentThrough: monthKey(gameDate(c.year, minute)), rentArrears: 0, ledger: [],
+      discovered: [...new Set<PlaceId>([...c.discovered, 'library', ...(c.city === 'los-angeles' ? ['central-library' as const] : [])])],
+      smsAt: c.smsAt === null ? null : c.smsAt + offset,
+      applications: c.applications.map(app => ({ ...app, response: app.response + offset })),
+      representation: c.representation.map(app => ({ ...app, reply: app.reply + offset })),
+      staff: c.staff.map(contract => ({ ...contract, applicantsAt: contract.applicantsAt + offset,
+        renewal: contract.renewal === null ? null : contract.renewal + offset })),
+      appointment: c.appointment ? { ...c.appointment, when: c.appointment.when + offset, deadline: c.appointment.deadline + offset } : null,
+    };
+  }
   if (c.version === 4 && isCityId(c.city) && c.journey && !c.journey.plan
     && isPlace(c.journey.from) && isPlace(c.journey.destination) && transports.includes(c.journey.method)) {
     const j = c.journey;
@@ -383,11 +436,20 @@ export function parseCareer(input: unknown): Career {
     else if (!plan && j.method === 'bus' && j.from === c.location && isPlace(j.destination) && c.discovered?.includes(j.destination))
       c = { ...c, journey: null, speed: 1, cash: c.cash + cities[c.city].fare };
   }
-  if (c.version === 4 && isDestination(c.location)
+  if (c.version === 4 && c.calendarOrigin === 'current' && isDestination(c.location)
     && c.character && (Object.keys(starterCharacter) as (keyof Character)[]).every(key =>
       Number.isFinite(c.character[key]) && c.character[key] >= 0)
     && c.character.weight > 0 && c.character.fat + c.character.muscle <= c.character.weight
     && [c.character.hunger, c.character.rested, c.character.acting, c.character.fitness].every(value => value <= 100)
+    && [c.lastWake, c.foodStock, c.rentThrough, c.rentArrears].every(value => Number.isSafeInteger(value) && value >= 0)
+    && Number.isInteger(c.lastWakeSecond) && c.lastWakeSecond >= 0 && c.lastWakeSecond < 60
+    && Array.isArray(c.mappedGroceries) && c.mappedGroceries.every(store => store && typeof store.name === 'string'
+      && Array.isArray(store.coordinates) && isDestination(store.coordinates))
+    && c.lastWake <= c.minute && c.rentThrough <= monthKey(gameDate(c.year, c.minute))
+    && Array.isArray(c.creditsEarned) && c.creditsEarned.every(credit => credit && !!roleById(credit.role) && Number.isSafeInteger(credit.minute))
+    && Array.isArray(c.ledger) && c.ledger.every(entry => entry && Number.isSafeInteger(entry.minute)
+      && Number.isSafeInteger(entry.amount) && typeof entry.label === 'string'
+      && (entry.detail === undefined || typeof entry.detail === 'string'))
     && typeof c.legalBrief === 'boolean' && typeof c.internet === 'boolean' && typeof c.agenciesResearched === 'boolean'
     && (c.agentAgreement === null || agencyById(c.agentAgreement)?.kind === 'agent')
     && (c.managerAgreement === null || agencyById(c.managerAgreement)?.kind === 'manager')
@@ -412,7 +474,7 @@ export function parseCareer(input: unknown): Career {
     && Number.isInteger(c.second) && c.second >= 0 && c.second < 60 && [1, 2, 3, 10].includes(c.speed)
     && Array.isArray(c.discovered) && c.discovered.includes('home') && c.discovered.every(isPlace)
     && validJourney(c) && validActivity(c) && (!c.journey || !c.activity)
-    && (c.outcome === null || ['credit', 'callback', 'missed', 'unprepared', 'declined'].includes(c.outcome))) return c;
+    && (c.outcome === null || ['credit', 'callback', 'missed', 'unprepared', 'declined', 'exhausted'].includes(c.outcome))) return c;
   if ((c.version as number) === 1 || (c.version as number) === 2) {
     const legacy = c as unknown as { version: number; city?: unknown; stage?: unknown };
     const city = isCityId(legacy.city) ? legacy.city : 'los-angeles';

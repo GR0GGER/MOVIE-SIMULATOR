@@ -13,6 +13,11 @@ export const sites: Record<CityId, Record<PlaceId, Site>> = {
   'los-angeles': {
     home: { coordinates: [-118.24655, 34.04293], corridor: 0, name: 'Skid Row starter apartment',
       access: [[-118.252039, 34.04667], [-118.271, 34.064], [-118.29387, 34.090868], [-118.293949, 34.09815]] },
+    'central-library': { coordinates: [-118.2551963, 34.0506708], corridor: 0,
+      name: 'Los Angeles Central Library', address: '630 West Fifth Street, Los Angeles',
+      access: [[-118.252039, 34.04667], [-118.271, 34.064], [-118.29387, 34.090868], [-118.293949, 34.09815]] },
+    grocery: { coordinates: [-118.24808, 34.04397], corridor: 0,
+      access: [[-118.252039, 34.04667], [-118.271, 34.064], [-118.29387, 34.090868], [-118.293949, 34.09815]] },
     representation: { coordinates: [-118.320, 34.09818], corridor: 0.81 },
     casting: { coordinates: [-118.326322, 34.098018], corridor: 1 },
     library: {
@@ -28,6 +33,9 @@ export const sites: Record<CityId, Record<PlaceId, Site>> = {
   },
   'new-york': {
     home: { coordinates: [-73.885889, 40.814582], corridor: 0 },
+    'central-library': { coordinates: [-73.894598, 40.862976], corridor: 0,
+      name: 'Bronx Library Center', address: '294 East Kingsbridge Road, The Bronx' },
+    grocery: { coordinates: [-73.88825, 40.81704], corridor: 0.095 },
     representation: { coordinates: [-73.916, 40.8248], corridor: 0.9 },
     casting: { coordinates: [-73.920744, 40.826284], corridor: 1 },
     library: {

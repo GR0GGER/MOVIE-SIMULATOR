@@ -1,12 +1,12 @@
 # Hollywood · From Extra to Icon
 
-A single-player career simulator. Start in Skid Row, Los Angeles, or Hunts Point, New York City, in 1996 or 2000. Each starter has a shared apartment, limited savings, a basic phone, and an empty calendar.
+A single-player career simulator. Start in Skid Row, Los Angeles, or Hunts Point, New York City, on January 1, 2000. Each starter has a shared apartment, limited savings, a basic phone, and prepaid January rent. Older saves retain their date.
 
 ## Play
 
 Download and extract `hollywood-playtest` from the latest successful **Browser playtest** run in GitHub Actions. Open `index.html` in a recent browser with WebGL enabled. The career simulation and overview map run offline. Street-level tiles stream while online.
 
-Use the phone directory or research casting in the simulated browser. Applications can take days and can be declined or go unanswered. Confirm an invitation or add an open call to your calendar before arranging travel. The Portfolio panel provides starter visits, equipment and representation. Export saves before changing browsers or switching to a new version of the downloaded file. Old playtest saves retain their city and any completed audition credit. The previous preset appointment is cleared.
+Use the phone directory or research casting in the simulated browser. Applications can take days and can be declined or go unanswered. Confirm an invitation or add an open call to your calendar before arranging travel. Portfolio records qualifications and credits. Look up venues and representation from a connected location’s Browser. Public libraries are marked when a career starts. Export saves before changing browsers or switching to a new version of the downloaded file. Old playtest saves retain their city and any completed audition credit. The previous preset appointment is cleared.
 
 ## Map and player menu
 
@@ -14,11 +14,19 @@ The map fills the play area. Use the wheel over the map to zoom. Open **Characte
 
 Scroll below the map for the current location’s actions. For example, you can rest and eat at home, research at the library or take headshots at the portrait studio. The Browser appears in the location panel at the public library, internet café, or a home with a computer and dial-up access. After choosing a point on the map, use the trip planner to select a mode. A custom waypoint uses online routing for walking or taxi travel. Published bus and rail itineraries are available between their supported venues. Walking or riding within 60 metres of a playable venue adds it to the map.
 
+## Calendar and living expenses
+
+The Calendar has real Gregorian months and highlights rent, wages, posted balance changes and appointments. Skid Row rent is $300 due on the first of each month after prepaid January. Hunts Point uses a $350 game rent. Bills become overdue when the balance cannot cover them. The 24-hour clock shows hours and minutes.
+
+More than 18 hours awake causes exhaustion. Effective Acting drops to 30% of base and auditions and professional meetings are blocked until you sleep. Buy a dollar amount of groceries at the playable neighborhood store. That purchase adds the same dollar value to food stock, and each meal consumes $3.50 from stock without charging the wallet again.
+
+Small blue markers indicate transit. White markers indicate mapped amenities, with category initials at closer zoom. The basemap POIs are modern OpenStreetMap data. Buy food at mapped grocery stores or the fictional offline neighborhood grocery.
+
 ## Representation and recruitment
 
 Prepare headshots and a résumé, record a showreel at the acting school, and research agencies from a connected computer. Submit your portfolio, wait for a decision, then attend an introductory meeting at the shared in-game office. If offered representation, you can sign or decline. Skill and credits affect rejection risk, and the five agent tiers unlock different leads. The 1996 and 2000 agency rosters use William Morris Agency and Endeavor as separate firms, and International Creative Management as the contemporaneous ICM name. Selection behavior is fictional.
 
-Agents negotiate a simulated pay uplift and receive 10% on agent-secured bookings. Managers offer guidance and take 12% of bookings. The playtest settles a booking when the audition awards the role. Professional services charge a session fee. Direct hires go through an applicant wait and earn weekly wages. Chauffeurs arrange faster hired-car pickup in the current travel system.
+Agents negotiate a simulated pay uplift and receive 10% on agent-secured bookings. Managers offer guidance and take 12% of bookings. The playtest settles a booking when the audition awards the role. Professional services charge a session fee. Call your signed personal manager from the Phone menu or talk to them at the representation office. Their dialogue handles direct hires, applicant review and weekly wages. Chauffeurs arrange faster hired-car pickup in the current travel system.
 
 ## Travel and time
 
@@ -30,7 +38,7 @@ Walking, buses and taxis are available in the two starter cities. Skid Row trips
 
 ## Map coverage
 
-OpenFreeMap streams OpenStreetMap vector tiles for the current view. At street zoom, the renderer includes mapped service roads and paths, including alleys where present in the data. Unmapped streets, missing tiles and provider generalization can affect coverage. Offline, the public-domain Natural Earth overview and bundled transit geometry provide limited street detail. The street routes and named bus stops use subsets of [LA Metro Line 2 geometry](https://github.com/LACMTA/gtfs-bus/tree/2199ceb2a3c07ca6f029cbcb10b7dc4c605c40fb) and [2019 MTA Bx6 geometry](https://github.com/anastasiaclark/MTA-Mass-Transit/tree/597aed9b51e2bc5b83290857934c986e3b964437/october2019/bx_bus). Basemap geography is modern. The library pins use fixed coordinates for [Cahuenga Branch Library](https://github.com/Auburngrads/publicLibs/blob/804efbb6bc80f5053712e375a09d2d46ce2f61a6/inst/extdata2/CA_Libs.txt) at 4591 Santa Monica Boulevard and [Hunts Point Library](https://github.com/nycommons/nyc-libraries/blob/d6a23598e26930a3d34735888b0cba3bc5d1b487/data/geojson/nyc-libraries.geojson) at 877 Southern Boulevard. Other starter venues are fictional and use fixed in-game locations.
+OpenFreeMap streams OpenStreetMap vector tiles for the current view. At street zoom, the renderer includes mapped service roads and paths, including alleys where present in the data. Unmapped streets, missing tiles and provider generalization can affect coverage. Offline, the public-domain Natural Earth overview and bundled transit geometry provide limited street detail. The street routes and named bus stops use subsets of [LA Metro Line 2 geometry](https://github.com/LACMTA/gtfs-bus/tree/2199ceb2a3c07ca6f029cbcb10b7dc4c605c40fb) and [2019 MTA Bx6 geometry](https://github.com/anastasiaclark/MTA-Mass-Transit/tree/597aed9b51e2bc5b83290857934c986e3b964437/october2019/bx_bus). Basemap geography is modern. The library pins use fixed coordinates for [Cahuenga Branch Library](https://github.com/Auburngrads/publicLibs/blob/804efbb6bc80f5053712e375a09d2d46ce2f61a6/inst/extdata2/CA_Libs.txt) at 4591 Santa Monica Boulevard, Central Library at 630 West Fifth Street, and [Hunts Point Library](https://github.com/nycommons/nyc-libraries/blob/d6a23598e26930a3d34735888b0cba3bc5d1b487/data/geojson/nyc-libraries.geojson) at 877 Southern Boulevard. Other starter venues are fictional and use fixed in-game locations.
 
 ## Historical listings
 

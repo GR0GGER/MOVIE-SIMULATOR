@@ -1,5 +1,5 @@
 import { canBrowse, dated, type Career } from './career.ts';
-import { agencies, agencyById, applyForRepresentation, advertiseJob, hireStaff, jobs, representationBlock,
+import { agencies, agencyById, applyForRepresentation, representationBlock,
   respondToOffer, tierExpectations, tierNames } from './representation.ts';
 import { money } from './simulation.ts';
 
@@ -7,12 +7,11 @@ type Props = {
   career: Career;
   busy: boolean;
   onUpdate: (action: (c: Career) => Career) => void;
-  onFindComputer: () => void;
   onVisitOffice: () => void;
 };
 
-export function RepresentationPanel({ career, busy, onUpdate, onFindComputer, onVisitOffice }: Props) {
-  return <section className="people-panel" aria-label="Recruitment">
+export function RepresentationPanel({ career, busy, onUpdate, onVisitOffice }: Props) {
+  return <section className="people-panel" aria-label="Representation directory">
     <h3>Selective representation</h3>
     <p className="action-note">Agents secure work and negotiate contracts. Managers advise on long-term career choices.</p>
     {career.agent && <p>{agencyById(career.agentAgreement ?? '')?.name ?? 'Existing talent agent'} · 10% of agent-secured bookings</p>}
@@ -20,7 +19,6 @@ export function RepresentationPanel({ career, busy, onUpdate, onFindComputer, on
     {career.manager && <p className="action-note">Manager advice · {career.portfolio.reel ? 'Use independent roles to build credits.' : 'Record a showreel before approaching larger agencies.'}</p>}
     {!career.agenciesResearched ? <>
       <p className="action-note">Research agencies in the Browser at a location with a connected computer.</p>
-      {!canBrowse(career) && <button className="secondary" disabled={busy} onClick={onFindComputer}>Find the public library</button>}
     </> : <div className="people-grid">{agencies.filter(agency => agency.founded <= career.year).map(agency => {
       const record = career.representation.find(entry => entry.agency === agency.id);
       const waiting = !!record && career.minute < record.reply;
@@ -50,19 +48,5 @@ export function RepresentationPanel({ career, busy, onUpdate, onFindComputer, on
     })}</div>}
     {career.lastPay && <p className="action-note">Last booking · Gross {money(career.lastPay.gross)}{career.lastPay.negotiated ? ` including ${money(career.lastPay.negotiated)} negotiated` : ''} · Agent {money(career.lastPay.agent)} · Manager {money(career.lastPay.manager)} · Net {money(career.lastPay.gross - career.lastPay.agent - career.lastPay.manager)}</p>}
 
-    <h3>Direct employment</h3>
-    <div className="people-grid">{jobs.map(job => {
-      const contract = career.staff.find(entry => entry.job === job.id);
-      const hired = contract?.renewal !== undefined && contract.renewal !== null;
-      const ready = !!contract && !hired && career.minute >= contract.applicantsAt;
-      return <article className="listing agency-card" key={job.id}>
-        <strong>{job.name}</strong><small>{money(job.wage)} per week · {job.benefit}</small>
-        {hired ? <><small>{job.applicant} · Next payday {dated(career.year, contract.renewal!)}</small>
-          <button className="text-button" disabled={busy} onClick={() => onUpdate(c => ({ ...c, staff: c.staff.filter(entry => entry.job !== job.id) }))}>End employment</button></>
-          : ready ? <><small>Applicant · {job.applicant}</small><button className="secondary full" disabled={busy || career.cash < job.wage} onClick={() => onUpdate(c => hireStaff(c, job))}>Hire applicant</button></>
-          : contract ? <small>Recruiting · Applications expected {dated(career.year, contract.applicantsAt)}</small>
-          : <button className="secondary full" disabled={busy} onClick={() => onUpdate(c => advertiseJob(c, job))}>Advertise position</button>}
-      </article>;
-    })}</div>
   </section>;
 }

@@ -1,4 +1,5 @@
-import { canBrowse } from './career-access.ts';
+import { changeBalance } from './game-calendar.ts';
+import { canBrowse, isExhausted } from './career-access.ts';
 import type { Career } from './career.ts';
 
 export const agencies = [
@@ -52,7 +53,7 @@ export function applyForRepresentation(c: Career, agency: Agency): Career {
 
 export function attendAgencyMeeting(c: Career, agency: Agency): Career {
   const app = c.representation.find(record => record.agency === agency.id);
-  if (c.location !== 'representation' || c.journey || !app || app.decision !== 'invited' || c.minute < app.reply || app.meeting !== 'pending') return c;
+  if (c.location !== 'representation' || isExhausted(c) || c.journey || !app || app.decision !== 'invited' || c.minute < app.reply || app.meeting !== 'pending') return c;
   const chance = Math.max(4, Math.min(95, 55 + potential(c) + (c.character.rested >= 65 ? 8 : -8) - agency.threshold));
   return { ...c, representation: c.representation.map(record => record === app
     ? { ...record, meeting: roll(c, agency, 73) < chance ? 'offered' : 'rejected' } : record) };
@@ -79,27 +80,30 @@ export const jobById = (id: string) => jobs.find(job => job.id === id);
 export const hasStaff = (c: Career, job: StaffJob['id']) => c.staff.some(contract => contract.job === job && contract.renewal !== null);
 
 export function advertiseJob(c: Career, job: StaffJob): Career {
-  if (c.staff.some(contract => contract.job === job.id)) return c;
+  if (!c.manager || c.staff.some(contract => contract.job === job.id)) return c;
   return { ...c, staff: [...c.staff, { job: job.id, applicantsAt: c.minute + 1440, renewal: null }] };
 }
 
 export function hireStaff(c: Career, job: StaffJob): Career {
   const applicant = c.staff.find(contract => contract.job === job.id && contract.renewal === null);
-  if (!applicant || c.minute < applicant.applicantsAt || c.cash < job.wage) return c;
-  return { ...c, cash: c.cash - job.wage, staff: c.staff.map(contract => contract === applicant
+  if (!c.manager || !applicant || c.minute < applicant.applicantsAt || c.cash < job.wage) return c;
+  return { ...changeBalance(c, -job.wage, `${job.name} first week`), staff: c.staff.map(contract => contract === applicant
     ? { ...contract, renewal: c.minute + 7 * 1440 } : contract) };
 }
 
 export function renewStaff(c: Career): Career {
   const due = c.staff.filter(contract => contract.renewal !== null && c.minute >= contract.renewal);
   if (!due.length) return c;
-  let cash = c.cash;
+  let next = c;
   const staff = c.staff.flatMap(contract => {
     if (!due.includes(contract)) return [contract];
     const job = jobById(contract.job)!;
-    if (cash < job.wage) return [];
-    cash -= job.wage;
+    if (next.cash < job.wage) {
+      next = changeBalance(next, 0, `${job.name} unpaid`, c.minute, 'Employment ended');
+      return [];
+    }
+    next = changeBalance(next, -job.wage, `${job.name} wages`);
     return [{ ...contract, renewal: c.minute + 7 * 1440 }];
   });
-  return { ...c, cash, staff };
+  return { ...next, staff };
 }

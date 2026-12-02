@@ -17,7 +17,8 @@ test('new careers start at home without appointments, jobs, or undiscovered dest
     const career = createCareer(city, 1996);
     assert.equal(career.appointment, null);
     assert.deepEqual(availableRoles(career), []);
-    assert.deepEqual(career.discovered, ['home']);
+    assert.ok(career.discovered.includes('home') && career.discovered.includes('library'));
+    assert.ok(!career.discovered.includes('photographer'));
     assert.strictEqual(startJourney(career, 'photographer', 'bus'), career);
     assert.strictEqual(startActivity(career, 'headshot'), career);
   }
@@ -66,7 +67,8 @@ test('casting travel uses the confirmed appointment, and missing it still has co
   assert.equal(applied.appointment, null);
   const scheduled = confirm(applied, invitation);
   assert.ok(scheduled.discovered.includes('casting'));
-  const departure = advance(scheduled, scheduled.appointment!.when - 60 - scheduled.minute);
+  const ready = advance(scheduled, scheduled.appointment!.when - 60 - scheduled.minute);
+  const departure = { ...ready, lastWake: ready.minute - 120 };
   const traveling = startJourney(departure, 'casting', 'taxi');
   const arrived = elapse(traveling, tripPlan(departure.city, 'home', 'casting', 'taxi')!.seconds);
   assert.equal(arrived.location, 'casting');
@@ -154,10 +156,10 @@ test('phone ownership gates calling and texts, while rest and meals affect chara
   assert.strictEqual(startActivity(withoutPhone, 'phone'), withoutPhone);
   assert.strictEqual(startActivity(withoutPhone, 'sms'), withoutPhone);
   assert.equal(elapse(startActivity(c, 'sms'), 45).smsAt, c.minute);
-  const hungry = { ...c, character: { ...c.character, hunger: 70, rested: 50 } };
+  const hungry = { ...c, foodStock: 500, character: { ...c.character, hunger: 70, rested: 50 } };
   const fed = elapse(startActivity(hungry, 'eat'), 900);
   assert.ok(fed.character.hunger < hungry.character.hunger);
-  assert.ok(elapse(startActivity(fed, 'rest'), 3600).character.rested > fed.character.rested);
+  assert.ok(elapse(startActivity(fed, 'rest'), 28800).character.rested > fed.character.rested);
   assert.equal(parseCareer({ ...c, character: undefined, phoneOwned: undefined }).phoneOwned, true);
 });
 
@@ -189,7 +191,8 @@ test('a talented unknown can get a meeting and sign an agent; eligibility and pa
     assert.ok(application);
     assert.strictEqual(respondToOffer(submitted, agency, true), submitted);
     if (application.decision !== 'invited') continue;
-    const office = { ...advance(submitted, application.reply - submitted.minute), location: 'representation' as const };
+    const arrived = advance(submitted, application.reply - submitted.minute);
+    const office = { ...arrived, lastWake: arrived.minute - 120, location: 'representation' as const };
     const meeting = startActivity(office, 'agencyMeeting', { role: agency.id });
     assert.ok(meeting.activity);
     const after = elapse(meeting, meeting.activity.remaining);
@@ -213,7 +216,7 @@ test('a talented unknown can get a meeting and sign an agent; eligibility and pa
 
 test('direct employees apply before hiring and are paid weekly instead of taking commission', async () => {
   const { jobs, advertiseJob, hireStaff, hasStaff, renewStaff } = await import('../src/representation.ts');
-  const c = createCareer('los-angeles', 1996);
+  const c = { ...createCareer('los-angeles', 1996), manager: true };
   const job = jobs[0];
   const posted = advertiseJob(c, job);
   assert.strictEqual(hireStaff(posted, job), posted);
@@ -235,4 +238,73 @@ test('managers can sign independently and receive their commission on direct boo
   const paid = readForRole({ ...signed, appointment: { role: 'night-shift', when: signed.minute, deadline: signed.minute, moved: false, arrived: true } }, false);
   assert.equal(paid.lastPay?.manager, 1500);
   assert.equal(paid.lastPay?.agent, 0);
+});
+
+test('January 2000 begins with prepaid rent and February charges $300 exactly once', async () => {
+  const { gameDate, minuteOn, payOverdueRent } = await import('../src/game-calendar.ts');
+  const c = createCareer('los-angeles', 2000);
+  assert.equal(gameDate(c.year, c.minute).toISOString().slice(0, 10), '2000-01-01');
+  assert.match(c.ledger[0].label, /prepaid/);
+  const feb = minuteOn(2000, new Date('2000-02-01T00:00:00Z'));
+  const paid = advance(c, feb - c.minute);
+  assert.equal(paid.cash, c.cash - 30000);
+  assert.equal(advance(paid, day).ledger.filter(event => event.label === 'Rent paid').length, 1);
+  const overdue = advance({ ...c, cash: 100 }, feb - c.minute);
+  assert.equal(overdue.rentArrears, 30000);
+  assert.equal(payOverdueRent({ ...overdue, cash: 35000 }).cash, 5000);
+});
+
+test('exhaustion lowers effective Acting and blocks meetings until sleep', async () => {
+  const { effectiveActing, isExhausted, departureBlock } = await import('../src/career.ts');
+  const c = createCareer('los-angeles', 2000);
+  const edge = advance(c, 18 * 60);
+  assert.equal(isExhausted(edge), false);
+  const tired = tick(edge);
+  assert.equal(isExhausted(tired), true);
+  assert.equal(effectiveActing(tired), Math.floor(c.character.acting * .3));
+  const appointment = { role: 'night-shift', when: tired.minute + 120, deadline: tired.minute, moved: false, arrived: false };
+  assert.match(departureBlock({ ...tired, appointment }), /Too tired/);
+  const office = { ...tired, location: 'representation' as const, representation: [
+    { agency: 'local' as const, reply: tired.minute, decision: 'invited' as const, meeting: 'pending' as const },
+  ] };
+  assert.strictEqual(startActivity(office, 'agencyMeeting', { role: 'local' }), office);
+  const slept = elapse(startActivity(tired, 'rest'), 28800);
+  assert.equal(isExhausted(slept), false);
+  assert.equal(effectiveActing(slept), c.character.acting);
+});
+
+test('groceries debit the balance on purchase and home meals consume only stock', async () => {
+  const { buyGroceries, mealStockCost } = await import('../src/career.ts');
+  const c = createCareer('los-angeles', 2000);
+  assert.strictEqual(buyGroceries(c, 800), c);
+  const bought = buyGroceries({ ...c, location: 'grocery' }, 800);
+  assert.equal(bought.cash, c.cash - 800);
+  const atHome = { ...bought, location: 'home' as const };
+  const eating = startActivity(atHome, 'eat');
+  assert.equal(eating.cash, bought.cash);
+  assert.equal(eating.foodStock, 800 - mealStockCost);
+  assert.equal(eating.ledger.at(-1)?.label, 'Groceries');
+  const noManager = (await import('../src/representation.ts'));
+  assert.strictEqual(noManager.advertiseJob(c, noManager.jobs[0]), c);
+});
+
+test('legacy year-2000 saves retain the existing date and obligations', async () => {
+  const { gameDate } = await import('../src/game-calendar.ts');
+  const c = createCareer('los-angeles', 2000);
+  const migrated = parseCareer({ ...c, calendarOrigin: undefined, applications: [
+    { role: 'last-take', response: c.minute + day, score: 0 },
+  ] });
+  assert.equal(gameDate(migrated.year, migrated.minute).toISOString().slice(0, 10), '2000-03-18');
+  assert.equal(migrated.applications[0].response - migrated.minute, day);
+  assert.equal(migrated.cash, c.cash);
+});
+
+test('a mapped grocery can be used after reaching its coordinates', async () => {
+  const { buyGroceries, recordGrocery } = await import('../src/career.ts');
+  const c = createCareer('los-angeles', 2000);
+  const coordinates: [number, number] = [-118.2503, 34.0485];
+  const known = recordGrocery(c, coordinates, 'Market');
+  assert.strictEqual(buyGroceries(known, 500), known);
+  const arrived = parseCareer({ ...known, location: [...coordinates] });
+  assert.equal(buyGroceries(arrived, 500).foodStock, 500);
 });

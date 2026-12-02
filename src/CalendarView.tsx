@@ -1,0 +1,65 @@
+import { useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { dated, roleById, type Career } from './career.ts';
+import { dateForMonth, day, gameDate, minuteOn, monthKey, monthlyRent, type FinancialEvent } from './game-calendar.ts';
+import { agencyById, jobById } from './representation.ts';
+import { clock, money } from './simulation.ts';
+
+const monthFormatter = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+export function CalendarView({ career }: { career: Career }) {
+  const now = gameDate(career.year, career.minute);
+  const currentMonth = monthKey(now);
+  const [selectedMonth, setSelectedMonth] = useState<number | null>(null);
+  const [selectedDay, setSelectedDay] = useState<number | null>(null);
+  const month = selectedMonth ?? currentMonth;
+  const first = dateForMonth(month);
+  const days = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  const firstMinute = minuteOn(career.year, first);
+  const lastMinute = firstMinute + days * day;
+  const events: FinancialEvent[] = career.ledger.filter(event => event.minute >= firstMinute && event.minute < lastMinute);
+  if (month > career.rentThrough) events.push({ minute: firstMinute, label: 'Rent due', amount: -monthlyRent(career.city) });
+  for (const contract of career.staff) {
+    if (contract.renewal === null) continue;
+    const job = jobById(contract.job);
+    if (!job) continue;
+    const firstPay = contract.renewal + Math.max(0, Math.ceil((firstMinute - contract.renewal) / (7 * day))) * 7 * day;
+    for (let pay = firstPay; pay < lastMinute; pay += 7 * day) events.push({ minute: pay, label: `${job.name} payday`, amount: -job.wage });
+  }
+  if (career.appointment) events.push({ minute: career.appointment.when, label: roleById(career.appointment.role)?.production ?? 'Audition',
+    amount: 0, detail: clock(career.appointment.when % day) });
+  for (const app of career.representation) {
+    if (app.reply > career.minute) events.push({ minute: app.reply, label: `${agencyById(app.agency)?.name ?? 'Representation'} reply`, amount: 0 });
+  }
+  const picked = Math.min(days, selectedDay ?? (month === currentMonth ? now.getUTCDate() : 1));
+  const eventsOn = (date: number) => events.filter(event => Math.floor((event.minute - firstMinute) / day) === date - 1);
+  const switchMonth = (change: number) => { setSelectedMonth(month + change); setSelectedDay(1); };
+
+  return <section className="calendar-view" aria-label="Monthly calendar">
+    <div className="calendar-title">
+      <button className="secondary" aria-label="Previous month" onClick={() => switchMonth(-1)}><ChevronLeft size={17} /></button>
+      <h2>{monthFormatter.format(first)}</h2>
+      <button className="secondary" aria-label="Next month" onClick={() => switchMonth(1)}><ChevronRight size={17} /></button>
+    </div>
+    <div className="calendar-grid">
+      {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(weekday => <span className="calendar-weekday" key={weekday}>{weekday}</span>)}
+      {Array.from({ length: first.getUTCDay() }, (_, i) => <span key={`blank-${i}`} />)}
+      {Array.from({ length: days }, (_, i) => {
+        const date = i + 1;
+        const markers = eventsOn(date);
+        return <button aria-pressed={picked === date} aria-current={month === currentMonth && date === now.getUTCDate() ? 'date' : undefined}
+          aria-label={`${dated(career.year, firstMinute + i * day)}${markers.length ? `, ${markers.length} events` : ''}`}
+          className="calendar-day" key={date} onClick={() => setSelectedDay(date)}>
+          {date}{markers.length !== 0 && <span className={markers.some(event => event.amount !== 0 || event.label.includes('Rent')) ? 'calendar-money' : ''}>
+            {markers[0].label}{markers.length > 1 && ` +${markers.length - 1}`}</span>}
+        </button>;
+      })}
+    </div>
+    <div className="calendar-agenda">
+      <h3>{dated(career.year, firstMinute + (picked - 1) * day)}</h3>
+      {eventsOn(picked).length ? <ul>{eventsOn(picked).map((event, index) =>
+        <li key={index}><span>{event.label}{event.detail && ` · ${event.detail}`}</span>{event.amount !== 0 && <strong>{money(event.amount)}</strong>}</li>)}</ul>
+        : <p className="action-note">No events on this date.</p>}
+    </div>
+  </section>;
+}
