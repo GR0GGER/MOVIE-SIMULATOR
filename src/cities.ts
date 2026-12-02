@@ -3,7 +3,7 @@ import { bronxRoute } from './data/bronx-route.ts';
 
 export const cities = {
   'los-angeles': {
-    name: 'Los Angeles', region: 'California', neighborhood: 'East Hollywood',
+    name: 'Los Angeles', region: 'California', neighborhood: 'Skid Row',
     housing: 'Room in a shared apartment', casting: 'Silverline Casting',
     venue: 'Hollywood, Los Angeles', corridor: 'Sunset Boulevard', streetLabel: 'Sunset Blvd',
     route: auditionRoute, minutes: 24, fare: 275, savings: 35000,

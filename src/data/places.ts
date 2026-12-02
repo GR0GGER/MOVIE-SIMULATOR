@@ -11,7 +11,9 @@ type Site = {
 
 export const sites: Record<CityId, Record<PlaceId, Site>> = {
   'los-angeles': {
-    home: { coordinates: [-118.293949, 34.09815], corridor: 0 },
+    home: { coordinates: [-118.24655, 34.04293], corridor: 0, name: 'Skid Row starter apartment',
+      access: [[-118.252039, 34.04667], [-118.271, 34.064], [-118.29387, 34.090868], [-118.293949, 34.09815]] },
+    representation: { coordinates: [-118.320, 34.09818], corridor: 0.81 },
     casting: { coordinates: [-118.326322, 34.098018], corridor: 1 },
     library: {
       coordinates: [-118.2889504, 34.0910406], corridor: 0,
@@ -26,6 +28,7 @@ export const sites: Record<CityId, Record<PlaceId, Site>> = {
   },
   'new-york': {
     home: { coordinates: [-73.885889, 40.814582], corridor: 0 },
+    representation: { coordinates: [-73.916, 40.8248], corridor: 0.9 },
     casting: { coordinates: [-73.920744, 40.826284], corridor: 1 },
     library: {
       coordinates: [-73.894164, 40.818686], corridor: 0.2477,

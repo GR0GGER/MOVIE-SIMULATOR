@@ -1,6 +1,6 @@
 # Hollywood · From Extra to Icon
 
-A single-player career simulator. Start in East Hollywood, Los Angeles, or Hunts Point, New York City, in 1996 or 2000. Each starter has a shared apartment, limited savings, a basic phone, and an empty calendar.
+A single-player career simulator. Start in Skid Row, Los Angeles, or Hunts Point, New York City, in 1996 or 2000. Each starter has a shared apartment, limited savings, a basic phone, and an empty calendar.
 
 ## Play
 
@@ -10,17 +10,23 @@ Use the phone directory or research casting in the simulated browser. Applicatio
 
 ## Map and player menu
 
-The map fills the play area. Open **Character** in the top menu for condition, body composition, Acting, Portfolio and Calendar. The **Phone** menu appears for characters with a handset. The starter model supports calls and SMS. The WAP upgrade adds the casting bulletin.
+The map fills the play area. Use the wheel over the map to zoom. Open **Character** in the top menu for condition, body composition, Acting, Portfolio and Calendar. The **Phone** menu appears for characters with a handset. The starter model supports calls and SMS. The WAP upgrade adds the casting bulletin.
 
-Scroll below the map for the current location’s actions. For example, you can rest and eat at home, research at the library or take headshots at the portrait studio. After choosing a point on the map, use the trip planner to select a mode. A custom waypoint uses online routing for walking or taxi travel. Published bus and rail itineraries are available between their supported venues. Walking or riding within 60 metres of a playable venue adds it to the map.
+Scroll below the map for the current location’s actions. For example, you can rest and eat at home, research at the library or take headshots at the portrait studio. The Browser appears in the location panel at the public library, internet café, or a home with a computer and dial-up access. After choosing a point on the map, use the trip planner to select a mode. A custom waypoint uses online routing for walking or taxi travel. Published bus and rail itineraries are available between their supported venues. Walking or riding within 60 metres of a playable venue adds it to the map.
+
+## Representation and recruitment
+
+Prepare headshots and a résumé, record a showreel at the acting school, and research agencies from a connected computer. Submit your portfolio, wait for a decision, then attend an introductory meeting at the shared in-game office. If offered representation, you can sign or decline. Skill and credits affect rejection risk, and the five agent tiers unlock different leads. The 1996 and 2000 agency rosters use William Morris Agency and Endeavor as separate firms, and International Creative Management as the contemporaneous ICM name. Selection behavior is fictional.
+
+Agents negotiate a simulated pay uplift and receive 10% on agent-secured bookings. Managers offer guidance and take 12% of bookings. The playtest settles a booking when the audition awards the role. Professional services charge a session fee. Direct hires go through an applicant wait and earn weekly wages. Chauffeurs arrange faster hired-car pickup in the current travel system.
 
 ## Travel and time
 
-The clock shows seconds in 24-hour format. With the game running, one real second advances ten game seconds at 1×, twenty at 2×, and thirty at 3×. Pause stops the clock. Starting a trip or advancing to another leg restores 1×. Autosaves preserve active legs and timed activities.
+The clock shows seconds in 24-hour format. With the game running, one real second advances ten game seconds at 1×, twenty at 2×, thirty at 3×, and one hundred at 10×. Pause stops the clock. Starting a trip or advancing to another leg restores 1×. Autosaves preserve active legs and timed activities.
 
 Find a location through the career tools or pick a discovered icon on the map. The trip planner shows walking, pickup and platform waits, rides, and the final walk separately. Start a trip to move the player marker. Start the activity after arriving. Library research, headshots, training, in-person electronics purchases and off-site submissions all require travel. The starter home is available as a return destination.
 
-Walking, buses and taxis are available on the two bundled city corridors. The New York apartment-to-casting route also offers a subway itinerary with an out-of-station walking transfer. The trip planner can request pedestrian or driving geometry and a duration from the [FOSSGIS OpenStreetMap routing service](https://routing.openstreetmap.de/). The street estimate applies to the walking-only trip or the main taxi ride. Pickup waits, local access paths, bus and rail timings remain offline estimates. The transit planner links to current Google Maps directions for comparison. The map uses recorded bus stop coordinates and the subway itinerary uses [mapped entrances](https://github.com/ksuzu46/nyc-subway-entrances/blob/c41f0bd7896a12bd1eb337d2011c1dfb08aa1744/input-files/subwaydata_newstationnames.csv) with approximate walking connections. Driving, ferries, flights and trips outside the playable corridors are unavailable in this build.
+Walking, buses and taxis are available in the two starter cities. Skid Row trips use a bundled LA Metro Line 4 segment and reported stop positions. The New York apartment-to-casting route also offers a subway itinerary with an out-of-station walking transfer. The trip planner can request pedestrian or driving geometry and a duration from the [FOSSGIS OpenStreetMap routing service](https://routing.openstreetmap.de/). The street estimate applies to the walking-only trip or the main taxi ride. Pickup waits, local access paths, bus and rail timings remain offline estimates. The transit planner links to current Google Maps directions for comparison. The map uses recorded bus stop coordinates and the subway itinerary uses [mapped entrances](https://github.com/ksuzu46/nyc-subway-entrances/blob/c41f0bd7896a12bd1eb337d2011c1dfb08aa1744/input-files/subwaydata_newstationnames.csv) with approximate walking connections. Driving, ferries, flights and trips outside the playable corridors are unavailable in this build.
 
 ## Map coverage
 

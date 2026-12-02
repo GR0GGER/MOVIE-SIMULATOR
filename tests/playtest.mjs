@@ -18,8 +18,8 @@ try {
   if (process.env.LIVE_ROUTING === '1') {
     await page.goto(file);
     await page.getByRole('button', { name: /Los Angeles/ }).click();
-    await page.getByRole('button', { name: 'Browser' }).click();
-    await page.getByRole('button', { name: 'Find the public library' }).click();
+    await page.getByRole('region', { name: 'Current location' }).getByRole('button', { name: 'Find the public library' }).click();
+    await page.getByLabel('Transportation').selectOption('walk');
     await page.getByRole('button', { name: 'Get online street estimate' }).click();
     await page.getByRole('link', { name: 'FOSSGIS / OpenStreetMap' }).waitFor({ timeout: 12000 });
     console.log('Live FOSSGIS walking route displayed in the game.');
@@ -44,14 +44,17 @@ try {
     const tabs = page.getByRole('navigation', { name: 'Character sub-tabs' });
     await tabs.getByRole('button', { name: 'Portfolio' }).waitFor();
     await tabs.getByRole('button', { name: 'Calendar' }).waitFor();
+    assert.equal(await tabs.getByRole('button', { name: 'Browser' }).count(), 0);
+    assert.equal(await page.getByRole('button', { name: 'Browser', exact: true }).count(), 0);
+    await page.getByRole('region', { name: 'Current location' }).getByRole('heading', { name: 'Skid Row starter apartment' }).waitFor();
+    await page.getByRole('button', { name: '10×', exact: true }).waitFor();
     await mainMenu.getByRole('button', { name: 'Phone' }).click();
     await page.getByRole('button', { name: 'Call the casting directory' }).waitFor();
     await page.getByRole('button', { name: /Text casting information/ }).waitFor();
     await mainMenu.getByRole('button', { name: 'Character' }).click();
     await page.getByTestId('game-clock').waitFor();
     assert.match(await page.getByTestId('game-clock').textContent(), /^\d{2}:\d{2}:\d{2}$/);
-    await page.getByRole('button', { name: 'Browser' }).click();
-    await page.getByRole('button', { name: 'Find the public library' }).click();
+    await page.getByRole('region', { name: 'Current location' }).getByRole('button', { name: 'Find the public library' }).click();
     const library = page.getByRole('button', { name: 'Select Cahuenga Branch Library on map' });
     await library.waitFor();
     assert.match(await library.getAttribute('class'), /maplibregl-marker-anchor-center/);
@@ -60,10 +63,11 @@ try {
       const walking = request.request().url().includes('routed-foot');
       await request.fulfill(walking ? {
         status: 200, json: { code: 'Ok', routes: [{ duration: 600, geometry: {
-          coordinates: [[-118.293949, 34.09815], [-118.29176, 34.09816], [-118.2889504, 34.0910406]],
+          coordinates: [[-118.24655, 34.04293], [-118.29176, 34.09816], [-118.2889504, 34.0910406]],
         } }] },
       } : { status: 503 });
     });
+    await page.getByLabel('Transportation').selectOption('walk');
     await page.getByRole('button', { name: 'Get online street estimate' }).click();
     await page.getByRole('link', { name: 'FOSSGIS / OpenStreetMap' }).waitFor();
     await page.getByText('10m 00s · $0.00', { exact: true }).waitFor();
@@ -94,20 +98,20 @@ try {
     await page.getByRole('button', { name: 'Select Portrait studio on map' }).waitFor();
     const planner = page.getByRole('region', { name: 'Trip planner' });
     await page.getByLabel('Transportation').selectOption('bus');
-    await planner.getByText('Sunset / Edgemont', { exact: false }).waitFor();
+    await planner.getByText('6th / Broadway', { exact: false }).waitFor();
     await page.getByRole('button', { name: 'Start trip' }).click();
     await planner.getByRole('status').filter({ hasText: 'Walk to the bus stop' }).waitFor();
-    await page.getByRole('button', { name: '3×' }).click();
-    await planner.getByRole('status').filter({ hasText: 'Waiting to board' }).waitFor({ timeout: 15000 });
+    await page.getByRole('button', { name: '10×' }).click();
+    await planner.getByRole('status').filter({ hasText: 'Waiting to board' }).waitFor({ timeout: 50000 });
+    assert.equal(await page.getByRole('button', { name: '1×' }).getAttribute('aria-pressed'), 'true');
+    await page.getByRole('button', { name: '10×' }).click();
+    await planner.getByRole('status').filter({ hasText: 'Metro Line 4' }).waitFor({ timeout: 23000 });
+    assert.equal(await page.getByRole('button', { name: '1×' }).getAttribute('aria-pressed'), 'true');
+    await page.getByRole('button', { name: '10×' }).click();
+    await planner.getByRole('status').filter({ hasText: 'Walk from drop-off' }).waitFor({ timeout: 50000 });
     assert.equal(await page.getByRole('button', { name: '1×' }).getAttribute('aria-pressed'), 'true');
     await page.getByRole('button', { name: '3×' }).click();
-    await planner.getByRole('status').filter({ hasText: 'City bus' }).waitFor({ timeout: 23000 });
-    assert.equal(await page.getByRole('button', { name: '1×' }).getAttribute('aria-pressed'), 'true');
-    await page.getByRole('button', { name: '3×' }).click();
-    await planner.getByRole('status').filter({ hasText: 'Walk from drop-off' }).waitFor({ timeout: 15000 });
-    assert.equal(await page.getByRole('button', { name: '1×' }).getAttribute('aria-pressed'), 'true');
-    await page.getByRole('button', { name: '3×' }).click();
-    await page.getByText('You are here.').waitFor({ timeout: 15000 });
+    await page.getByText('You are here.').waitFor({ timeout: 50000 });
     const currentLocation = page.getByRole('region', { name: 'Current location' });
     await currentLocation.getByRole('heading', { name: 'Portrait studio' }).waitFor();
     await currentLocation.getByRole('button', { name: 'Take headshots · $50' }).click();
@@ -131,7 +135,7 @@ try {
     await waypointPage.route('https://routing.openstreetmap.de/**', request => {
       const match = /route\/v1\/driving\/([^?]+)/.exec(request.request().url());
       const coordinates = decodeURIComponent(match[1]).split(';').map(point => point.split(',').map(Number));
-      return request.fulfill({ json: { code: 'Ok', routes: [{ duration: 25, geometry: {
+      return request.fulfill({ json: { code: 'Ok', routes: [{ duration: 200, geometry: {
         coordinates: [coordinates[0], [-118.305603, 34.09825], coordinates[1]],
       } }] } });
     });
@@ -139,14 +143,30 @@ try {
     await waypointPage.getByRole('button', { name: /Los Angeles/ }).click();
     await waypointPage.locator('.map-canvas[data-ready=true]').waitFor();
     const canvas = waypointPage.locator('canvas.maplibregl-canvas');
+    await canvas.hover();
+    const zoomLabel = waypointPage.locator('.maplibregl-ctrl-scale');
+    const beforeZoom = await zoomLabel.textContent();
+    await waypointPage.mouse.wheel(0, -360);
+    await waypointPage.waitForTimeout(600);
+    const afterWheel = await zoomLabel.textContent();
+    assert.notEqual(afterWheel, beforeZoom, 'Wheel zoom should work without Ctrl');
     await canvas.click({ position: { x: 470, y: 350 } });
     await waypointPage.getByText('Map waypoint', { exact: true }).waitFor();
     const startTrip = waypointPage.getByRole('button', { name: 'Start trip' });
     assert.equal(await startTrip.isDisabled(), true);
     await waypointPage.getByRole('button', { name: 'Get online street estimate' }).click();
     await startTrip.click();
+    await waypointPage.getByRole('button', { name: '10×' }).click();
     await waypointPage.getByRole('button', { name: 'Select Portrait studio on map' }).waitFor();
     await waypointPage.waitForFunction(() => Array.isArray(JSON.parse(localStorage.getItem('hollywood-playtest-v1')).location));
+    const waypointSave = await stored(waypointPage);
+    await waypointPage.locator('input[type=file]').setInputFiles({
+      name: 'library.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({ ...waypointSave, location: 'library', journey: null })),
+    });
+    const libraryTab = waypointPage.getByRole('navigation', { name: 'Location tabs' }).getByRole('button', { name: 'Browser' });
+    await libraryTab.click();
+    await waypointPage.getByRole('button', { name: 'Research talent agencies and managers' }).waitFor();
     await waypointPage.close();
 
     await page.setViewportSize({ width: 390, height: 844 });

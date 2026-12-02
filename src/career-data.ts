@@ -22,6 +22,7 @@ type Access = 'public' | 'agent' | 'invite';
 export type Role = {
   id: string; company: typeof companies[number]['id']; production: string; role: string;
   channel: Channel; access: Access; opens: number; closes: number; reply: number;
+  tier?: number; pay?: number;
   historical?: { imdb: string; release: string; castingLead: [number, number] };
   city?: CityId; openCall?: boolean; requirements?: string; source?: string;
 };
@@ -35,13 +36,17 @@ export const roles: readonly Role[] = [
   { id: 'jerry-maguire', company: 'columbia', production: 'Jerry Maguire', role: 'Background performer · Office scene', channel: 'mail', access: 'public', opens: 0, closes: 0, reply: 3, requirements: 'Headshot and résumé', city: 'los-angeles', historical: { imdb: 'tt0116695', release: '1996-12-13', castingLead: [320, 250] } },
   { id: 'scream', company: 'miramax', production: 'Scream', role: 'Supporting role · Open call', channel: 'call', access: 'public', opens: 0, closes: 0, reply: 0, openCall: true, city: 'los-angeles', historical: { imdb: 'tt0117571', release: '1996-12-20', castingLead: [305, 255] } },
   { id: 'ransom', company: 'disney', production: 'Ransom', role: 'Background performer', channel: 'registration', access: 'public', opens: 0, closes: 0, reply: 2, city: 'new-york', historical: { imdb: 'tt0117438', release: '1996-11-08', castingLead: [280, 210] } },
-  { id: 'men-in-black', company: 'columbia', production: 'Men in Black', role: 'Uncredited speaking role', channel: 'agent', access: 'agent', opens: 0, closes: 0, reply: 4, city: 'new-york', requirements: 'Two professional credits', historical: { imdb: 'tt0119654', release: '1997-07-02', castingLead: [530, 380] } },
+  { id: 'men-in-black', tier: 3, pay: 72000, company: 'columbia', production: 'Men in Black', role: 'Uncredited speaking role', channel: 'agent', access: 'agent', opens: 0, closes: 0, reply: 4, city: 'new-york', requirements: 'Two professional credits', historical: { imdb: 'tt0119654', release: '1997-07-02', castingLead: [530, 380] } },
   { id: 'what-women-want', company: 'paramount', production: 'What Women Want', role: 'Background performer · Office scene', channel: 'registration', access: 'public', opens: 0, closes: 0, reply: 2, city: 'los-angeles', historical: { imdb: 'tt0207201', release: '2000-12-15', castingLead: [300, 240] } },
   { id: 'miss-congeniality', company: 'warner', production: 'Miss Congeniality', role: 'Day player · Screen test', channel: 'mail', access: 'public', opens: 0, closes: 0, reply: 3, city: 'new-york', requirements: 'Headshot and résumé', historical: { imdb: 'tt0212346', release: '2000-12-22', castingLead: [310, 245] } },
   { id: 'legally-blonde', company: 'mgm', production: 'Legally Blonde', role: 'Day player', channel: 'online', access: 'public', opens: 0, closes: 0, reply: 2, city: 'los-angeles', requirements: 'Résumé', historical: { imdb: 'tt0250494', release: '2001-07-13', castingLead: [295, 245] } },
   { id: 'serendipity', company: 'miramax', production: 'Serendipity', role: 'Background performer', channel: 'email', access: 'public', opens: 0, closes: 0, reply: 2, city: 'new-york', historical: { imdb: 'tt0240890', release: '2001-10-05', castingLead: [450, 385] } },
-  { id: 'indie-stunt', company: 'indie', production: 'Broken Signal', role: 'Stunt performer', channel: 'agent', access: 'agent', opens: 5, closes: 90, reply: 5, requirements: 'Acting training and headshot' },
-  { id: 'indie-voice', company: 'indie', production: 'Moon in the Attic', role: 'Voice acting', channel: 'agent', access: 'agent', opens: 10, closes: 90, reply: 3, requirements: 'A demo reel' },
+  { id: 'indie-stunt', tier: 2, pay: 38000, company: 'indie', production: 'Broken Signal', role: 'Stunt performer', channel: 'agent', access: 'agent', opens: 5, closes: 90, reply: 5, requirements: 'Acting training and headshot' },
+  { id: 'indie-voice', tier: 2, pay: 28000, company: 'indie', production: 'Moon in the Attic', role: 'Voice acting', channel: 'agent', access: 'agent', opens: 10, closes: 90, reply: 3, requirements: 'A demo reel' },
+  { id: 'local-commercial', tier: 1, pay: 24000, company: 'indie', production: 'The Corner Store', role: 'Commercial · Day player', channel: 'agent', access: 'agent', opens: 0, closes: 100, reply: 1 },
+  { id: 'studio-tv', tier: 3, pay: 65000, company: 'paramount', production: 'City Line', role: 'Television · Guest role', channel: 'agent', access: 'agent', opens: 7, closes: 180, reply: 3, requirements: 'Two professional credits' },
+  { id: 'studio-prestige', tier: 4, pay: 120000, company: 'warner', production: 'The Last Crossing', role: 'Studio feature · Supporting role', channel: 'agent', access: 'agent', opens: 14, closes: 180, reply: 3, requirements: 'Two professional credits' },
+  { id: 'elite-exclusive', tier: 5, pay: 220000, company: 'universal', production: 'Westbound', role: 'Exclusive feature · Supporting role', channel: 'agent', access: 'agent', opens: 21, closes: 180, reply: 4, requirements: 'Two professional credits' },
   { id: 'indie-direct', company: 'indie', production: 'Over the Water', role: 'Direct casting offer', channel: 'call', access: 'invite', opens: 8, closes: 180, reply: 0, requirements: 'Established reputation' },
 ];
 

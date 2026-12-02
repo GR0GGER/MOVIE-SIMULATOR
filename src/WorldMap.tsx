@@ -49,7 +49,7 @@ export function WorldMap({ cityId, location, discovered, journey, plan, line, wa
       instance = new maplibregl.Map({
         container: container.current,
         center: initialPosition.current, zoom: 12.4, minZoom: 1, maxZoom: 20,
-        dragRotate: false, pitchWithRotate: false, cooperativeGestures: true,
+        dragRotate: false, pitchWithRotate: false, cooperativeGestures: false,
         style: {
           version: 8, glyphs: streetGlyphs,
           sources: {

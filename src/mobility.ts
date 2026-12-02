@@ -1,9 +1,10 @@
+import { skidRowBus } from './data/skid-row-route.ts';
 import { sites } from './data/places.ts';
 import { fourTrain, sixTrain } from './data/bronx-rail.ts';
 import { cities, type CityId } from './cities.ts';
 import { distanceKm, routePosition } from './simulation.ts';
 
-export const placeIds = ['home', 'casting', 'library', 'photographer', 'school', 'shop', 'post', 'copy'] as const;
+export const placeIds = ['home', 'casting', 'library', 'photographer', 'school', 'shop', 'post', 'copy', 'representation'] as const;
 export type PlaceId = typeof placeIds[number];
 export type Coordinates = [number, number];
 export type Destination = PlaceId | Coordinates;
@@ -31,12 +32,14 @@ export const placeDetails = {
   shop: { icon: '▣' },
   post: { icon: '✉' },
   copy: { icon: '⌨' },
+  representation: { icon: '◆' },
 } satisfies Record<PlaceId, { icon: string }>;
 
 export function placeName(city: CityId, place: Destination) {
   if (typeof place !== 'string') return 'Map waypoint';
   switch (place) {
-    case 'home': return 'Starter apartment';
+    case 'home': return sites[city].home.name ?? 'Starter apartment';
+    case 'representation': return 'Representation meeting offices';
     case 'casting': return cities[city].casting;
     case 'library': return sites[city].library.name!;
     case 'photographer': return 'Portrait studio';
@@ -134,6 +137,44 @@ export function needsStreetRoute(from: Destination, to: Destination) {
   return typeof from !== 'string' || typeof to !== 'string';
 }
 
+function downtownBusPlan(from: PlaceId, to: PlaceId): TripPlan {
+  const startsAtHome = from === 'home';
+  const home = placePosition('los-angeles', 'home');
+  const venue = placePosition('los-angeles', startsAtHome ? to : from);
+  const city = 'los-angeles';
+  const stops: [number, string, Coordinates][] = [
+    [240, 'Santa Monica / Madison', [-118.289121, 34.091001]],
+    [243, 'Santa Monica / Vermont', [-118.29203, 34.090771]],
+    [252, 'Santa Monica / Alexandria', [-118.298214, 34.09097]],
+    [262, 'Santa Monica / Hobart', [-118.304446, 34.09093]],
+    [274, 'Santa Monica / Western', [-118.309493, 34.090912]],
+    [277, 'Santa Monica / Wilton', [-118.313393, 34.090894]],
+    [283, 'Santa Monica / Bronson', [-118.31776, 34.090888]],
+    [288, 'Santa Monica / Gower', [-118.322096, 34.090879]],
+    [293, 'Santa Monica / Vine', [-118.326955, 34.090871]],
+  ];
+  const [dropIndex, venueStop, venuePoint] = stops.reduce((best, stop) =>
+    distanceKm([venue, stop[2]]) < distanceKm([venue, best[2]]) ? stop : best);
+  const downtownPoint: Coordinates = [-118.25227, 34.046694];
+  const path = [downtownPoint, ...skidRowBus.slice(0, dropIndex + 1), venuePoint];
+  if (!startsAtHome) path.reverse();
+  const a = startsAtHome ? home : venue;
+  const b = startsAtHome ? venue : home;
+  const pickup = path[0];
+  const exit = path[path.length - 1];
+  const walkLeg = (begin: Coordinates, end: Coordinates, phase: 'stop' | 'egress'): Leg => {
+    const points: Coordinates[] = [begin, [end[0], begin[1]], end];
+    return { mode: 'walk', path: points, phase, seconds: Math.max(1, Math.ceil(distanceKm(points) * 750)) };
+  };
+  const boarding = startsAtHome ? '6th / Broadway' : venueStop;
+  const legs: Leg[] = [
+    walkLeg(a, pickup, 'stop'), { mode: 'wait', path: [pickup], seconds: 300, stop: boarding },
+    { mode: 'bus', path, seconds: Math.max(1, Math.ceil(distanceKm(path) * 200)), label: 'Metro Line 4' },
+    { ...walkLeg(exit, b, 'egress'), stop: startsAtHome ? venueStop : '6th / Broadway' },
+  ];
+  return { legs, fare: cities[city].fare, seconds: legs.reduce((total, leg) => total + leg.seconds, 0) };
+}
+
 export function tripPlan(city: CityId, from: Destination, destination: Destination, method: Transport): TripPlan | null {
   if (sameDestination(from, destination)) return null;
   if (typeof from !== 'string' || typeof destination !== 'string') {
@@ -148,6 +189,7 @@ export function tripPlan(city: CityId, from: Destination, destination: Destinati
     return { legs, fare: method === 'walk' ? 0 : 450 + Math.ceil(distance * 160), seconds: legs.reduce((total, leg) => total + leg.seconds, 0) };
   }
   if (method === 'train') return subwayPlan(city, from, destination);
+  if (method === 'bus' && city === 'los-angeles' && (from === 'home' || destination === 'home')) return downtownBusPlan(from, destination);
   const start = sites[city][from].corridor;
   const end = sites[city][destination].corridor;
   const direction = Math.sign(end - start);

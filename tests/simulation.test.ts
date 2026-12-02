@@ -117,7 +117,7 @@ test('both library routes end at the actual named library coordinates', async ()
     assert.deepEqual(plan.legs[0].path.at(-1), coordinates);
   }
   const route = tripPlan('los-angeles', 'home', 'photographer', 'bus')!;
-  assert.deepEqual(route.legs[1].path[0], [-118.295966, 34.098016]);
+  assert.deepEqual(route.legs[1].path[0], [-118.25227, 34.046694]);
 });
 
 test('older saves in transit can migrate to a recorded route', () => {
@@ -138,7 +138,7 @@ test('a routed waypoint walk discovers passed venues and preserves the exact arr
     ...leg, routed: true, path: [leg.path[0], placePosition(c.city, 'photographer'), target],
   })) };
   const trip = startJourney(c, target, 'walk', plan);
-  const midway = elapse(trip, Math.ceil(plan.seconds * .94));
+  const midway = elapse(trip, plan.seconds - 1);
   assert.ok(midway.discovered.includes('photographer'));
   assert.ok(midway.journey);
   const restored = parseCareer(JSON.parse(JSON.stringify(midway)));
@@ -159,4 +159,80 @@ test('phone ownership gates calling and texts, while rest and meals affect chara
   assert.ok(fed.character.hunger < hungry.character.hunger);
   assert.ok(elapse(startActivity(fed, 'rest'), 3600).character.rested > fed.character.rested);
   assert.equal(parseCareer({ ...c, character: undefined, phoneOwned: undefined }).phoneOwned, true);
+});
+
+test('browser and agency applications require a computer and internet at the current location', async () => {
+  const { canBrowse } = await import('../src/career.ts');
+  const { agencies, applyForRepresentation } = await import('../src/representation.ts');
+  const home = createCareer('los-angeles', 1996);
+  assert.deepEqual(placePosition(home.city, 'home'), [-118.24655, 34.04293]);
+  assert.equal(canBrowse({ ...home, computer: true }), false);
+  assert.equal(canBrowse({ ...home, computer: true, internet: true }), true);
+  assert.equal(canBrowse({ ...home, location: 'library' }), true);
+  const c = { ...home, agenciesResearched: true, portfolio: { ...home.portfolio, resume: true, headshot: true, reel: true } };
+  assert.strictEqual(applyForRepresentation(c, agencies[0]), c);
+  assert.strictEqual(startActivity(home, 'agencyResearch'), home);
+  assert.equal(parseCareer({ ...home, speed: 10 }).speed, 10);
+});
+
+test('a talented unknown can get a meeting and sign an agent; eligibility and payouts use the tier', async () => {
+  const { agencies, agencyTier, applyForRepresentation, respondToOffer } = await import('../src/representation.ts');
+  const { readForRole } = await import('../src/career.ts');
+  const home = createCareer('los-angeles', 1996);
+  const base = { ...home, location: 'library' as const, agenciesResearched: true, character: { ...home.character, acting: 88 },
+    portfolio: { ...home.portfolio, resume: true, headshot: true, reel: true } };
+  const agency = agencies[0];
+  let signed = base as Career;
+  for (let dayOffset = 0; dayOffset < 100; dayOffset++) {
+    const submitted = applyForRepresentation(advance(base, dayOffset * day), agency);
+    const application = submitted.representation[0];
+    assert.ok(application);
+    assert.strictEqual(respondToOffer(submitted, agency, true), submitted);
+    if (application.decision !== 'invited') continue;
+    const office = { ...advance(submitted, application.reply - submitted.minute), location: 'representation' as const };
+    const meeting = startActivity(office, 'agencyMeeting', { role: agency.id });
+    assert.ok(meeting.activity);
+    const after = elapse(meeting, meeting.activity.remaining);
+    if (after.representation[0].meeting !== 'offered') continue;
+    signed = respondToOffer(after, agency, true);
+    break;
+  }
+  assert.equal(signed.agent, true);
+  assert.equal(signed.portfolio.credits, 0);
+  assert.equal(agencyTier(signed), 1);
+  assert.ok(availableRoles(signed).some(role => role.id === 'local-commercial'));
+  assert.ok(!availableRoles(signed).some(role => role.id === 'studio-tv'));
+  assert.equal(parseCareer(JSON.parse(JSON.stringify(signed))).agentAgreement, agency.id);
+  const withRole = { ...signed, appointment: { role: 'local-commercial', when: signed.minute, deadline: signed.minute - 60, moved: false, arrived: true } };
+  const payout = readForRole(withRole, false);
+  assert.equal(payout.cash - withRole.cash, 22464);
+  assert.deepEqual(payout.lastPay, { gross: 24960, agent: 2496, manager: 0, negotiated: 960 });
+  const direct = readForRole({ ...withRole, appointment: { ...withRole.appointment, role: 'scream' } }, false);
+  assert.equal(direct.lastPay?.agent, 0);
+});
+
+test('direct employees apply before hiring and are paid weekly instead of taking commission', async () => {
+  const { jobs, advertiseJob, hireStaff, hasStaff, renewStaff } = await import('../src/representation.ts');
+  const c = createCareer('los-angeles', 1996);
+  const job = jobs[0];
+  const posted = advertiseJob(c, job);
+  assert.strictEqual(hireStaff(posted, job), posted);
+  const hired = hireStaff(advance(posted, day), job);
+  assert.ok(hasStaff(hired, job.id));
+  assert.equal(hired.cash, c.cash - job.wage);
+  assert.equal(renewStaff(advance(hired, 7 * day)).cash, c.cash - 2 * job.wage);
+});
+
+test('managers can sign independently and receive their commission on direct bookings', async () => {
+  const { agencies, respondToOffer } = await import('../src/representation.ts');
+  const { readForRole } = await import('../src/career.ts');
+  const base = createCareer('new-york', 1996);
+  const agency = agencies.find(agency => agency.kind === 'manager')!;
+  const offered = { ...base, representation: [{ agency: agency.id, reply: base.minute, decision: 'invited' as const, meeting: 'offered' as const }] };
+  const signed = respondToOffer(offered, agency, true);
+  assert.equal(signed.manager, true);
+  assert.equal(signed.agent, false);
+  const paid = readForRole({ ...signed, appointment: { role: 'night-shift', when: signed.minute, deadline: signed.minute, moved: false, arrived: true } }, false);
+  assert.equal(paid.lastPay?.manager, 1500);
+  assert.equal(paid.lastPay?.agent, 0);
 });
