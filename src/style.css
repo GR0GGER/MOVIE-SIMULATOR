@@ -269,3 +269,19 @@ button:disabled { opacity: .53; cursor: default; }
 .map-key dl div { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
 .map-key dd { margin: 0; }
 .map-key dt:not(.transit) { border-radius: 50%; width: 15px; text-align: center; color: #242923; background: #f4f3ea; }
+
+.film-title-card {
+  display: grid;
+  place-items: end start;
+  min-height: 7rem;
+  margin: 0.75rem 0 1rem;
+  padding: 1.15rem;
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  background: linear-gradient(125deg, #121b1c, #3b4736 78%, #617052);
+  color: #f0ead4;
+  font: 700 clamp(1.35rem, 3vw, 2.4rem) Georgia, serif;
+}
+
+.production-details h4 { margin: 1.15rem 0 0.45rem; }
+.production-details > .text-button { margin-top: 0.5rem; }

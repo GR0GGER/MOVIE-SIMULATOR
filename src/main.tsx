@@ -6,6 +6,7 @@ import { actingBookCap, bookStudyGain, buyLibraryPass, canReadBorrowedBook, chec
   isAtLibrary, libraryPassPrice, makeResumeValue, resumeValue } from './acting-development.ts';
 import { dayJobAt, dayJobRole, leaveDayJob, recordEmployer, shiftBlock, shiftPay, takeDayJob } from './day-jobs.ts';
 import { CalendarView } from './CalendarView.tsx';
+import { movieReviewStatus } from './movie-production.ts';
 import { MoviesView } from './MoviesView.tsx';
 import { ManagerDialogue } from './ManagerDialogue.tsx';
 import { monthlyRent, payOverdueRent } from './game-calendar.ts';
@@ -81,7 +82,8 @@ function Game() {
     setMenu(next);
     requestAnimationFrame(() => panel.current?.scrollIntoView({ block: 'start' }));
   }, []);
-  const openCalendar = () => { setTab('calendar'); chooseMenu('character'); };
+  const [calendarFocus, setCalendarFocus] = useState<number>();
+  const openCalendar = (minute?: number) => { setCalendarFocus(minute); setTab('calendar'); chooseMenu('character'); };
 
   useEffect(() => {
     if (!career) return;
@@ -476,11 +478,15 @@ function Game() {
                   .map(role => listing(career, role))}</div>}
                 <h3>Messages and application replies</h3>
                 {career.applications.length ? career.applications.map(app => <article className="listing" key={app.role}>
-                  <strong>{roleById(app.role)?.production}</strong><small>{responses[responseFor(career, app)]}</small>
-                  {getInvitation(career, app) && <button className="text-button" onClick={openCalendar}>View invitation <ArrowRight size={14} /></button>}
+                  <strong>{roleById(app.role)?.production}</strong><small>{(() => {
+                    const cast = career.movieCast.find(item => item.role === app.role);
+                    const role = roleById(app.role);
+                    return cast && role ? movieReviewStatus(career, role, cast) : responses[responseFor(career, app)];
+                  })()}</small>
+                  {getInvitation(career, app) && <button className="text-button" onClick={() => openCalendar()}>View invitation <ArrowRight size={14} /></button>}
                 </article>) : <p className="action-note">No messages yet.</p>}
               </>}
-              {menu === 'character' && tab === 'movies' && <MoviesView career={career} update={update} openCalendar={openCalendar} />}
+              {menu === 'character' && tab === 'movies' && <MoviesView career={career} update={update} openCalendar={openCalendar} planVisit={planVisit} />}
               {menu === 'character' && tab === 'portfolio' && <>
                 <h2>Portfolio</h2>
                 <dl className="portfolio-record">
@@ -496,7 +502,7 @@ function Game() {
                   <li key={index}>{roleById(credit.role)?.production} · {dated(career.year, credit.minute)}</li>)}</ul>}
               </>}
               {menu === 'character' && tab === 'calendar' && <>
-                <CalendarView career={career} />
+                <CalendarView key={calendarFocus ?? "today"} career={career} focus={calendarFocus} />
                 <h3>Appointments and invitations</h3>
                 {!appointment && <p className="action-note">No scheduled appointments.</p>}
                 {career.agent && <section aria-label="Agent leads">

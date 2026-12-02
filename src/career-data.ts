@@ -22,7 +22,7 @@ type Access = 'public' | 'agent' | 'invite';
 export type Role = {
   id: string; company: typeof companies[number]['id']; production: string; role: string;
   channel: Channel; access: Access; opens: number; closes: number; reply: number;
-  tier?: number; pay?: number; resumeMin?: number;
+  tier?: number; pay?: number; resumeMin?: number; cancelDaysBeforeFilming?: number;
   historical?: { imdb: string; release: string; castingLead: [number, number] };
   city?: CityId; openCall?: boolean; requirements?: string; source?: string;
 };
@@ -31,6 +31,8 @@ export const roles: readonly Role[] = [
   { id: 'last-take', company: 'indie', production: 'After the Last Take', role: 'Day player · One speaking scene', channel: 'call', access: 'public', opens: 0, closes: 8, reply: 1, city: 'los-angeles', source: 'Industry directory' },
   { id: 'third-floor', company: 'indie', production: 'The Third Floor', role: 'Day player · One speaking scene', channel: 'call', access: 'public', opens: 0, closes: 8, reply: 1, city: 'new-york', source: 'Industry directory' },
   { id: 'night-shift', company: 'indie', production: 'Night Shift', role: 'Background performer', channel: 'registration', access: 'public', opens: 0, closes: 4, reply: 0, openCall: true, source: 'Casting bulletin' },
+  { id: 'winter-light', company: 'indie', production: 'Winter Light', role: 'Day player · Neighbour', channel: 'email',
+    access: 'public', opens: 3, closes: 18, reply: 2, cancelDaysBeforeFilming: 2, source: 'Casting bulletin' },
   { id: 'student', company: 'indie', production: 'A Scene Between Stops', role: 'Student short · Supporting', channel: 'email', access: 'public', opens: 1, closes: 10, reply: 2, source: 'Casting bulletin' },
   { id: 'theatre', company: 'indie', production: 'Seats in the Dark', role: 'Community theatre · Open call', channel: 'call', access: 'public', opens: 0, closes: 6, reply: 0, openCall: true, source: 'Casting bulletin' },
   { id: 'jerry-maguire', company: 'columbia', production: 'Jerry Maguire', role: 'Background performer · Office scene', channel: 'mail', access: 'public', opens: 0, closes: 0, reply: 3, requirements: 'Headshot and résumé', city: 'los-angeles', historical: { imdb: 'tt0116695', release: '1996-12-13', castingLead: [320, 250] } },

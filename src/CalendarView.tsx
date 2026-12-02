@@ -3,17 +3,19 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { dated, roleById, type Career } from './career.ts';
 import { dateForMonth, day, gameDate, minuteOn, monthKey, monthlyRent, type FinancialEvent } from './game-calendar.ts';
 import { isWeekday, shiftEnd, shiftPay, shiftStart } from './day-jobs.ts';
+import { isShoot, workPlace, workTypes } from './production-work.ts';
 import { actorSchedule } from './movie-production.ts';
 import { agencyById, jobById } from './representation.ts';
 import { clock, money } from './simulation.ts';
 
 const monthFormatter = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
-export function CalendarView({ career }: { career: Career }) {
+export function CalendarView({ career, focus }: { career: Career; focus?: number }) {
   const now = gameDate(career.year, career.minute);
   const currentMonth = monthKey(now);
-  const [selectedMonth, setSelectedMonth] = useState<number | null>(null);
-  const [selectedDay, setSelectedDay] = useState<number | null>(null);
+  const focused = focus === undefined ? null : gameDate(career.year, focus);
+  const [selectedMonth, setSelectedMonth] = useState<number | null>(focused ? monthKey(focused) : null);
+  const [selectedDay, setSelectedDay] = useState<number | null>(focused?.getUTCDate() ?? null);
   const month = selectedMonth ?? currentMonth;
   const first = dateForMonth(month);
   const days = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
@@ -41,6 +43,23 @@ export function CalendarView({ career }: { career: Career }) {
   for (const cast of career.movieCast) {
     const role = roleById(cast.role);
     if (!role || !cast.contract) continue;
+    if (cast.work) {
+      const shooting = cast.work.filter(isShoot);
+      const finalShoot = shooting.reduce((last, work) => work.when > last.when ? work : last, shooting[0]);
+      const pay = cast.contract.pay;
+      const net = pay.gross - pay.agent - pay.manager;
+      const due = net - Math.round(net * (cast.terms?.advance ?? 0) / 100);
+      if (finalShoot && !cast.wrappedAt && !cast.terminated && finalShoot.when + finalShoot.duration >= career.minute
+        && finalShoot.when + finalShoot.duration >= firstMinute && finalShoot.when + finalShoot.duration < lastMinute) {
+        events.push({ minute: finalShoot.when + finalShoot.duration, label: 'Estimated wrap payment', amount: due, detail: role.production });
+      }
+      for (const work of cast.work) {
+        if (work.when < firstMinute || work.when >= lastMinute) continue;
+        events.push({ minute: work.when, label: workTypes[work.kind][0], amount: 0,
+          detail: `${role.production} · ${clock(work.when % day)} · ${workPlace(work)} · ${work.status}` });
+      }
+      continue;
+    }
     const { signedAt, pay } = cast.contract;
     for (const stage of actorSchedule(role, career.year, signedAt)) {
       if (stage.minute <= career.minute || stage.minute < firstMinute || stage.minute >= lastMinute) continue;

@@ -424,40 +424,69 @@ test('full weekday attendance covers local rent, 31 days of food, and about $15 
   }
 });
 
-test('movie offers require signing and pay exactly once when the actor wraps', async () => {
-  const { readForRole, signMovieContract } = await import('../src/career.ts');
-  const { actorSchedule, movieReviewStatus, productionSchedule } = await import('../src/movie-production.ts');
-  const role = roleById('last-take')!;
-  const base = createCareer('los-angeles', 2000);
-  const audition = { ...base, location: 'casting' as const,
-    appointment: { role: role.id, when: base.minute, deadline: 420, moved: false, arrived: true } };
-  const reviewed = readForRole(audition, false);
-  assert.equal(reviewed.outcome, 'consideration');
-  assert.equal(movieReviewStatus(reviewed, role, reviewed.movieCast[0]), 'Under Consideration');
+test('a submission progresses through appointments, wrap, and release with a single payment at each milestone', async () => {
+  const { checkIn, negotiateMovieContract, signMovieContract } = await import('../src/career.ts');
+  const { movieReviewStatus, productionSchedule } = await import('../src/movie-production.ts');
+  const { workLocation } = await import('../src/production-work.ts');
+  const role = roleById('night-shift')!;
+  const base = { ...createCareer('los-angeles', 2000), researched: true };
+  const applied = apply(base, role);
+  assert.equal(applied.applications[0].materials?.headshot, false);
+  const audition = confirm(applied, getInvitation(applied, applied.applications[0])!);
+  const prep = startActivity(audition, 'sides', { role: role.id });
+  const prepared = elapse(prep, prep.activity!.remaining);
+  assert.equal(prepared.applications[0].prepared, 1);
+  const when = audition.appointment!.when;
+  const arrived = checkIn({ ...advance(prepared, when - prepared.minute), lastWake: when - 60, location: 'casting' });
+  const reading = startActivity(arrived, 'audition');
+  const reviewed = elapse(reading, reading.activity!.remaining);
+  assert.equal(movieReviewStatus(reviewed, role, reviewed.movieCast[0]), 'Audition Completed');
   assert.equal(signMovieContract(reviewed, role), reviewed);
-  assert.equal(reviewed.cash, base.cash);
   const offer = advance(reviewed, day);
   assert.equal(movieReviewStatus(offer, role, offer.movieCast[0]), 'Offer Received');
-  const signed = signMovieContract(offer, role);
+  const negotiated = negotiateMovieContract({ ...offer, legalBrief: true }, role);
+  assert.equal(movieReviewStatus(negotiated, role, negotiated.movieCast[0]), 'Contract Negotiation');
+  const signed = signMovieContract(negotiated, role);
   const restored = parseCareer(JSON.parse(JSON.stringify(signed)));
-  const contract = restored.movieCast[0].contract!;
-  const schedule = actorSchedule(role, base.year, contract.signedAt);
-  assert.equal(movieReviewStatus(restored, role, restored.movieCast[0]), 'Contract Signed');
+  assert.equal(movieReviewStatus(restored, role, restored.movieCast[0]), 'Cast Confirmed');
   assert.equal(signMovieContract(restored, role), restored);
-  const wrap = schedule.find(stage => stage.status === 'Wrapped')!.minute;
-  const before = advance(restored, wrap - restored.minute - 1);
-  assert.equal(before.portfolio.credits, 0);
-  const paid = advance(before, 1);
-  assert.equal(paid.creditsEarned[0].minute, wrap);
-  assert.equal(paid.cash - before.cash, 12500);
+  const work = restored.movieCast[0].work![0];
+  const due = advance(restored, work.when - restored.minute);
+  assert.equal(due.portfolio.credits, 0);
+  assert.equal(startActivity({ ...due, location: 'home' }, 'production', { role: work.id }).activity, null);
+  const ready = startActivity({ ...due, location: workLocation(work), lastWake: work.when - 60 }, 'production', { role: work.id });
+  assert.ok(ready.activity);
+  const paid = elapse(ready, ready.activity.remaining);
+  assert.equal(paid.creditsEarned[0].minute, work.when + work.duration);
+  assert.equal(paid.ledger.filter(event => event.label === 'Acting booking').length, 1);
+  assert.equal(paid.cash - signed.cash, Math.round(restored.movieCast[0].contract!.pay.gross * .8));
   assert.equal(advance(paid, 1).portfolio.credits, 1);
-  for (const stage of schedule) {
-    const now = { ...restored, minute: stage.minute };
-    assert.equal(movieReviewStatus(now, role, now.movieCast[0]), stage.status);
+  const release = productionSchedule(role, base.year).at(-1)!.minute;
+  const released = advance(paid, release - paid.minute);
+  assert.ok(released.movieCast[0].result);
+  assert.equal(advance(released, day).portfolio.credits, 1);
+  assert.deepEqual(productionSchedule(roleById('what-women-want')!, 2000), productionSchedule(roleById('what-women-want-agent')!, 2000));
+});
+
+test('two contracts fit around each other and missed required work has consequences', async () => {
+  const { signMovieContract } = await import('../src/career.ts');
+  const first = roleById('last-take')!;
+  const second = roleById('third-floor')!;
+  const base = createCareer('los-angeles', 2000);
+  const offered = { ...base, movieCast: [first, second].map(role => ({ role: role.id, reviewedAt: base.minute, callback: false })) };
+  const signed = signMovieContract(signMovieContract(offered, first), second);
+  const [a, b] = signed.movieCast;
+  assert.ok(a.contract && b.contract);
+  assert.ok(a.work && b.work);
+  for (const before of a.work.filter(work => work.required)) {
+    for (const after of b.work.filter(work => work.required)) {
+      assert.ok(before.when + before.duration + 60 <= after.when || after.when + after.duration + 60 <= before.when);
+    }
   }
-  const publicRole = roleById('what-women-want')!;
-  const agentRole = roleById('what-women-want-agent')!;
-  assert.deepEqual(productionSchedule(publicRole, 2000), productionSchedule(agentRole, 2000));
+  const missed = advance(signed, 30 * day);
+  assert.equal(missed.movieCast.filter(cast => cast.terminated).length, 2);
+  assert.equal(missed.portfolio.credits, 0);
+  assert.equal(missed.ledger.filter(event => event.label === 'Acting booking').length, 0);
 });
 
 test('a movie callback can be scheduled and completed through the casting office', async () => {
@@ -469,12 +498,12 @@ test('a movie callback can be scheduled and completed through the casting office
   const review = readForRole(first, true);
   assert.equal(scheduleMovieCallback(review, role), review);
   const callback = advance(review, day);
-  assert.equal(movieReviewStatus(callback, role, callback.movieCast[0]), 'Callback / Screen Test');
+  assert.equal(movieReviewStatus(callback, role, callback.movieCast[0]), 'Callback Requested');
   const scheduled = scheduleMovieCallback(callback, role);
   assert.ok(scheduled.appointment);
   assert.equal(scheduleMovieCallback(scheduled, role), scheduled);
   const when = scheduled.appointment.when;
-  assert.equal(advance(scheduled, when + 11 - scheduled.minute).movieCast.length, 0);
+  assert.equal(advance(scheduled, when + 11 - scheduled.minute).movieCast[0].decision, 'Rejected');
   const ready = advance(scheduled, when - scheduled.minute);
   const checkedIn = { ...ready, lastWake: when - 180, appointment: { ...ready.appointment!, arrived: true } };
   const offer = advance(readForRole(checkedIn, false), day);
@@ -526,4 +555,40 @@ test('everyday map categories produce named destinations and nightclubs do not o
   const known = recordEmployer(base, venue);
   assert.equal(parseCareer({ ...known, location: venue.coordinates }).mappedEmployers[0].name, 'The Lantern');
   assert.equal(dayJobAt({ ...known, location: venue.coordinates }), null);
+});
+
+test('featured roles can require callback, screen test and chemistry read, and a weak read can end casting', async () => {
+  const { readForRole, scheduleMovieCallback } = await import('../src/career.ts');
+  const { movieReviewStatus } = await import('../src/movie-production.ts');
+  const role = roleById('elite-exclusive')!;
+  const base = createCareer('los-angeles', 2000);
+  const c: Career = { ...base, location: 'casting', character: { ...base.character, acting: 90 },
+    portfolio: { ...base.portfolio, credits: 2 },
+    appointment: { role: role.id, when: base.minute, deadline: 420, moved: false, arrived: true } };
+  let round = advance(readForRole(c, false), day);
+  for (const stage of ['Callback Requested', 'Screen Test Requested', 'Chemistry Read Requested']) {
+    assert.equal(movieReviewStatus(round, role, round.movieCast[0]), stage);
+    round = scheduleMovieCallback(round, role);
+    const when = round.appointment!.when;
+    round = advance(round, when - round.minute);
+    round = advance(readForRole({ ...round, lastWake: when - 60, appointment: { ...round.appointment!, arrived: true } }, false), day);
+  }
+  assert.equal(movieReviewStatus(round, role, round.movieCast[0]), 'Offer Received');
+  const rejected = readForRole({ ...c, character: { ...c.character, acting: 5 } }, false);
+  assert.equal(rejected.movieCast[0].decision, 'Rejected');
+});
+
+test('financing cancellation clears a production’s appointments without granting wrap credit', async () => {
+  const { signMovieContract } = await import('../src/career.ts');
+  const { productionSchedule, productionStatus } = await import('../src/movie-production.ts');
+  const film = roleById('winter-light')!;
+  const c = createCareer('los-angeles', 2000);
+  const offered = { ...c, movieCast: [{ role: film.id, reviewedAt: c.minute, callback: false }] };
+  const signed = signMovieContract(offered, film);
+  const cancelledAt = productionSchedule(film, c.year)[3].minute - 2 * day;
+  const cancelled = advance(signed, cancelledAt - signed.minute);
+  assert.equal(productionStatus(film, c.year, cancelled.minute), 'Cancelled');
+  assert.ok(cancelled.movieCast[0].terminated);
+  assert.equal(cancelled.portfolio.credits, 0);
+  assert.equal(advance(cancelled, 180 * day).movieCast[0].result, undefined);
 });

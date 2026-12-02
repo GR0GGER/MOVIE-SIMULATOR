@@ -90,7 +90,8 @@ export function respondToOffer(c: Career, agency: Agency, accept: boolean): Care
 }
 
 export const jobs = [
-  { id: 'assistant', name: 'Personal assistant', applicant: 'Jamie Rivera', wage: 6500, benefit: 'Faster directory calls' },
+  { id: 'assistant', name: 'Personal assistant', applicant: 'Jamie Rivera', wage: 6500, benefit: 'Faster directory calls and short-notice production rescheduling' },
+  { id: 'publicist', name: 'Publicist', applicant: 'Robin Chen', wage: 9500, benefit: 'Doubles the reach of your promotional appearances' },
   { id: 'chef', name: 'Private chef', applicant: 'Sam Parker', wage: 12000, benefit: 'Faster meals at home' },
   { id: 'household', name: 'Household assistant', applicant: 'Alex Chen', wage: 7500, benefit: 'Shorter rest sessions at home' },
   { id: 'chauffeur', name: 'Chauffeur', applicant: 'Jordan Blake', wage: 10000, benefit: 'Arranges faster hired-car pickups' },

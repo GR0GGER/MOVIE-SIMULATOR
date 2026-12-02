@@ -31,6 +31,14 @@ export function CharacterOverview({ career }: { career: Career }) {
         <h3>Skills</h3>
         <dl><div className="stat-row"><dt>Acting</dt><dd>{formatSkill(effectiveActing(career))} / 100{exhausted && ` · Base ${formatSkill(acting)}`}</dd><meter min={0} max={100} value={effectiveActing(career)} aria-label="Acting" /></div></dl>
       </section>
+      <section className="stat-card" aria-label="Industry standing">
+        <h3>Industry standing</h3>
+        <dl>{([['Fame', career.standing.fame], ['Regional recognition', career.standing.regionalRecognition],
+          ['Reputation', career.standing.reputation], ['Critical acclaim', career.standing.acclaim],
+          ['Commercial appeal', career.standing.appeal], ['Star power', career.standing.starPower],
+          ['Fans', career.standing.fans], ['Stress', career.standing.stress]] as const).map(([label, amount]) =>
+          <div className="stat-row" key={label}><dt>{label}</dt><dd>{amount}</dd></div>)}</dl>
+      </section>
     </div>
   </>;
 }

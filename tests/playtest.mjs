@@ -171,8 +171,9 @@ try {
     const movie = page.getByRole('region', { name: 'Movies' }).locator('article').filter({ hasText: 'Night Shift' });
     await load({ ...starter, applications: [{ role: film, response: starter.minute, score: 0 }] });
     await showMovies();
-    await movie.getByText('Application Submitted', { exact: true }).waitFor();
-    await movie.getByText('Pre-production', { exact: true }).first().waitFor();
+    await movie.getByText('Audition Invited', { exact: true }).waitFor();
+    await movie.getByText('Casting', { exact: true }).first().waitFor();
+    await movie.getByRole('button', { name: 'Open production overview' }).click();
     await movie.getByRole('button', { name: 'View in Calendar' }).click();
     await page.getByRole('button', { name: 'Add open call to calendar' }).click();
     await showMovies();
@@ -181,14 +182,18 @@ try {
     await load({ ...casting, minute: casting.appointment.when, lastWake: casting.appointment.when - 60, second: 0,
       location: 'casting', appointment: { ...casting.appointment, arrived: true }, activity: { id: 'audition', remaining: 1 } });
     await showMovies();
-    await movie.getByText('Under Consideration', { exact: true }).waitFor();
+    await movie.getByText('Audition Completed', { exact: true }).waitFor();
     const reviewed = await stored(page);
     await load({ ...reviewed, minute: reviewed.movieCast[0].reviewedAt });
     await showMovies();
     await movie.getByText('Offer Received', { exact: true }).waitFor();
+    await movie.getByRole('button', { name: 'Open production overview' }).click();
     await movie.getByRole('button', { name: 'Sign acting contract' }).click();
-    await movie.getByText('Contract Signed', { exact: true }).waitFor();
+    await movie.getByText('Cast Confirmed', { exact: true }).waitFor();
     assert.equal((await stored(page)).portfolio.credits, 0);
+    await movie.getByText('Shooting day', { exact: true }).waitFor();
+    await movie.getByRole('button', { name: 'Show in Calendar' }).click();
+    await calendar.getByText(/Night Shift · 09:00 · Casting office/).waitFor();
 
     await page.setViewportSize({ width: 390, height: 844 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
