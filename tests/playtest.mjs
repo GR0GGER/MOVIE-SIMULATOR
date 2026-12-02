@@ -149,9 +149,33 @@ try {
     await leads.getByText('Bring It On', { exact: true }).waitFor();
     await leads.getByRole('link', { name: 'IMDb release' }).waitFor();
 
+    const film = 'night-shift';
+    const showMovies = () => scope.getByRole('button', { name: 'Movies' }).click();
+    const movie = page.getByRole('region', { name: 'Movies' }).locator('article').filter({ hasText: 'Night Shift' });
+    await load({ ...starter, applications: [{ role: film, response: starter.minute, score: 0 }] });
+    await showMovies();
+    await movie.getByText('Application Submitted', { exact: true }).waitFor();
+    await movie.getByText('Pre-production', { exact: true }).first().waitFor();
+    await movie.getByRole('button', { name: 'View in Calendar' }).click();
+    await page.getByRole('button', { name: 'Add open call to calendar' }).click();
+    await showMovies();
+    await movie.getByText('Audition Scheduled', { exact: true }).waitFor();
+    const casting = await stored(page);
+    await load({ ...casting, minute: casting.appointment.when, lastWake: casting.appointment.when - 60, second: 0,
+      location: 'casting', appointment: { ...casting.appointment, arrived: true }, activity: { id: 'audition', remaining: 1 } });
+    await showMovies();
+    await movie.getByText('Under Consideration', { exact: true }).waitFor();
+    const reviewed = await stored(page);
+    await load({ ...reviewed, minute: reviewed.movieCast[0].reviewedAt });
+    await showMovies();
+    await movie.getByText('Offer Received', { exact: true }).waitFor();
+    await movie.getByRole('button', { name: 'Sign acting contract' }).click();
+    await movie.getByText('Contract Signed', { exact: true }).waitFor();
+    assert.equal((await stored(page)).portfolio.credits, 0);
+
     await page.setViewportSize({ width: 390, height: 844 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    console.log('Offline Chromium passed the calendar, location discovery, grocery stock, day jobs, fatigue, manager recruitment, acting books, résumé scoring, and IMDb-linked agent scouting.');
+    console.log('Offline Chromium passed the calendar, location discovery, grocery stock, day jobs, fatigue, manager recruitment, acting books, résumé scoring, IMDb-linked agent scouting, and movie contracts.');
   }
   assert.deepEqual(errors, []);
 } finally {

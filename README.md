@@ -57,3 +57,7 @@ Use Node.js 24 and run `npm ci`. Start the development server with `npm run dev`
 ### Day jobs
 
 Visit an internet café, grocery, electronics shop, or a supported venue on the map to take a day job. Report in person between 08:00 and 09:00 for weekday shifts running 09:00–17:00. Completed shifts pay that evening. A full month covers local rent, 31 days of groceries at three meals a day, and about $15 extra before fares. The Calendar shows shifts and completed wages.
+
+### Movie production
+
+Character → Movies tracks film roles from casting through the end of the actor’s obligations. The production and actor have separate timelines. Confirm auditions in Calendar, schedule a screen test if requested, and sign offers in Movies. After signing, preparation, filming, wrap, and any assigned ADR or promotion advance on the game clock. Film bookings pay and award the Portfolio credit at the actor’s wrap. Production milestones are simulated around casting windows and the catalog release date. Existing saves keep their earned credits.

@@ -242,3 +242,15 @@ button:disabled { opacity: .53; cursor: default; }
 .agent-initials { display: grid; place-items: center; color: #bfd9b2; background: #2c382a; font-weight: 700; }
 .location-service { margin: 22px 0 0; padding-top: 12px; border-top: 1px solid var(--border); }
 .location-service h3 { margin: 0; }
+
+.movie-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 1rem; }
+.movie-card { border: 1px solid currentColor; border-radius: 0.75rem; padding: 1rem; }
+.movie-card h3, .movie-card p { margin: 0 0 0.75rem; }
+.movie-status { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin: 0 0 0.75rem; }
+.movie-status dt { font-size: 0.82rem; }
+.movie-status dd { font-weight: 700; margin: 0.15rem 0 0; }
+.movie-card details { margin-top: 0.85rem; }
+.movie-card summary { cursor: pointer; }
+.movie-card ol { list-style: none; padding: 0; margin-bottom: 0; }
+.movie-card li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.2rem 0.75rem; padding: 0.25rem 0; font-size: 0.85rem; }
+.movie-card [aria-current="step"] { font-weight: 700; }

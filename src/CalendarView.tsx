@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { dated, roleById, type Career } from './career.ts';
 import { dateForMonth, day, gameDate, minuteOn, monthKey, monthlyRent, type FinancialEvent } from './game-calendar.ts';
 import { isWeekday, shiftEnd, shiftPay, shiftStart } from './day-jobs.ts';
+import { actorSchedule } from './movie-production.ts';
 import { agencyById, jobById } from './representation.ts';
 import { clock, money } from './simulation.ts';
 
@@ -35,6 +36,16 @@ export function CalendarView({ career }: { career: Career }) {
       if (date + shiftStart < now && career.activity?.id !== 'dayShift') continue;
       events.push({ minute: date + shiftStart, label: 'Day job shift', amount: wage,
         detail: `09:00–17:00 · ${career.dayJob.name} · Paid on completion` });
+    }
+  }
+  for (const cast of career.movieCast) {
+    const role = roleById(cast.role);
+    if (!role || !cast.contract) continue;
+    const { signedAt, pay } = cast.contract;
+    for (const stage of actorSchedule(role, career.year, signedAt)) {
+      if (stage.minute <= career.minute || stage.minute < firstMinute || stage.minute >= lastMinute) continue;
+      events.push({ minute: stage.minute, label: stage.status, detail: role.production,
+        amount: stage.status === 'Wrapped' ? pay.gross - pay.agent - pay.manager : 0 });
     }
   }
   if (career.appointment) events.push({ minute: career.appointment.when, label: roleById(career.appointment.role)?.production ?? 'Audition',

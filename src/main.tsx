@@ -6,6 +6,7 @@ import { actingBookCap, bookStudyGain, buyLibraryPass, canReadBorrowedBook, chec
   isAtLibrary, libraryPassPrice, makeResumeValue, resumeValue } from './acting-development.ts';
 import { dayJobAt, dayJobRole, leaveDayJob, recordEmployer, shiftBlock, shiftPay, takeDayJob, type MappedEmployer } from './day-jobs.ts';
 import { CalendarView } from './CalendarView.tsx';
+import { MoviesView } from './MoviesView.tsx';
 import { ManagerDialogue } from './ManagerDialogue.tsx';
 import { monthlyRent, payOverdueRent } from './game-calendar.ts';
 import { RepresentationPanel } from './RepresentationPanel.tsx';
@@ -32,6 +33,8 @@ const duration = (seconds: number) => `${Math.floor(seconds / 60)}m ${String(sec
 const outcomes = {
   exhausted: 'You were too exhausted to give a professional audition.',
   credit: 'You booked the role and earned a credit. It’s now in your Portfolio.',
+  unsuccessful: 'Casting moved on to another actor.',
+  consideration: 'Casting is reviewing your audition. Check Movies for your status.',
   callback: 'Casting kept your details for a callback.',
   missed: 'You missed your appointment. Casting moved on.',
   unprepared: 'Casting ended the appointment because your materials were incomplete.',
@@ -55,7 +58,7 @@ function Game() {
   const [managerOpen, setManagerOpen] = useState(false);
   const [groceryAmount, setGroceryAmount] = useState('10');
   const [menu, setMenu] = useState<'character' | 'phone'>('character');
-  const [tab, setTab] = useState<'overview' | 'portfolio' | 'calendar'>('overview');
+  const [tab, setTab] = useState<'overview' | 'portfolio' | 'calendar' | 'movies'>('overview');
   const [browserAt, setBrowserAt] = useState<PlaceId | null>(null);
   const [query, setQuery] = useState('');
   const [company, setCompany] = useState('');
@@ -433,7 +436,7 @@ function Game() {
           </section>}
           <section className="assignment career-panel" ref={panel} tabIndex={-1} aria-label={menu === 'phone' ? 'Phone' : 'Character'}>
             {menu === 'character' && <nav className="career-nav" aria-label="Character sub-tabs">
-              {(['overview', 'portfolio', 'calendar'] as const).map(tool =>
+              {(['overview', 'portfolio', 'calendar', 'movies'] as const).map(tool =>
                 <button key={tool} aria-pressed={tab === tool} onClick={() => setTab(tool)}>{tool[0].toUpperCase()}{tool.slice(1)}</button>)}
             </nav>}
             <div className="assignment-body">
@@ -460,6 +463,7 @@ function Game() {
                   {getInvitation(career, app) && <button className="text-button" onClick={openCalendar}>View invitation <ArrowRight size={14} /></button>}
                 </article>) : <p className="action-note">No messages yet.</p>}
               </>}
+              {menu === 'character' && tab === 'movies' && <MoviesView career={career} update={update} openCalendar={openCalendar} />}
               {menu === 'character' && tab === 'portfolio' && <>
                 <h2>Portfolio</h2>
                 <dl className="portfolio-record">
