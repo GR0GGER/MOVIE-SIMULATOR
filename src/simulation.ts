@@ -1,13 +1,4 @@
-import { auditionRoute } from './data/audition-route.ts';
-
-export const route = auditionRoute;
-
-export const places = {
-  home: { name: 'East Hollywood', coordinates: route[0] },
-  casting: { name: 'Silverline Casting', coordinates: route[route.length - 1] },
-} as const;
-
-export const trip = { minutes: 24, fare: 275, appointment: 9 * 60, corridor: 'Sunset Boulevard' };
+import { cities, type CityId } from './cities.ts';
 
 export function distanceKm(points: readonly (readonly [number, number])[]) {
   const rad = Math.PI / 180;
@@ -19,12 +10,23 @@ export function distanceKm(points: readonly (readonly [number, number])[]) {
   }, 0);
 }
 
-const segmentLengths = route.slice(1).map((point, index) => distanceKm([route[index], point]));
-const tripLength = segmentLengths.reduce((total, segment) => total + segment, 0);
+function measureRoute(route: [number, number][]) {
+  const segments = route.slice(1).map((point, index) => distanceKm([route[index], point]));
+  return { segments, total: segments.reduce((sum, segment) => sum + segment, 0) };
+}
 
-export function routePosition(progress: number): [number, number] {
-  let remaining = progress * tripLength;
-  for (const [index, segment] of segmentLengths.entries()) {
+const measuredRoutes = {
+  'los-angeles': measureRoute(cities['los-angeles'].route),
+  'new-york': measureRoute(cities['new-york'].route),
+};
+
+export function routePosition(city: CityId, progress: number): [number, number] {
+  const { route } = cities[city];
+  if (progress <= 0) return route[0];
+  if (progress >= 1) return route[route.length - 1];
+  const { segments, total } = measuredRoutes[city];
+  let remaining = progress * total;
+  for (const [index, segment] of segments.entries()) {
     if (remaining <= segment && segment > 0) {
       const [x, y] = route[index];
       const [nextX, nextY] = route[index + 1];
@@ -33,52 +35,7 @@ export function routePosition(progress: number): [number, number] {
     }
     remaining -= segment;
   }
-  return places.casting.coordinates;
-}
-
-export type Choice = 'grounded' | 'bold';
-export type Save = {
-  version: 1;
-  stage: 'home' | 'travel' | 'arrived' | 'auditioned';
-  choice: Choice | null;
-};
-
-export const initialSave: Save = { version: 1, stage: 'home', choice: null };
-
-export function parseSave(value: unknown): Save {
-  if (typeof value !== 'object' || value === null) throw new Error('Invalid save file.');
-  const { version, stage, choice } = value as Partial<Save>;
-  if (version !== 1 || (stage !== 'home' && stage !== 'travel' && stage !== 'arrived' && stage !== 'auditioned')) {
-    throw new Error('This save version is unsupported or invalid.');
-  }
-  if (stage === 'auditioned' ? choice !== 'grounded' && choice !== 'bold' : choice !== null) {
-    throw new Error('Invalid audition state.');
-  }
-  return { version, stage, choice: choice ?? null };
-}
-
-export function startTrip(save: Save): Save {
-  return save.stage === 'home' ? { ...save, stage: 'travel' } : save;
-}
-
-export function finishTrip(save: Save): Save {
-  return save.stage === 'travel' ? { ...save, stage: 'arrived' } : save;
-}
-
-export function audition(save: Save, choice: Choice): Save {
-  return save.stage === 'arrived' ? { ...save, stage: 'auditioned', choice } : save;
-}
-
-export function status(save: Save, progress = 0) {
-  const elapsed = save.stage === 'home' ? 0
-    : save.stage === 'travel' ? Math.floor(trip.minutes * progress)
-    : save.stage === 'arrived' ? trip.minutes : trip.appointment - 8 * 60 + 12;
-  return {
-    minute: 8 * 60 + elapsed,
-    balance: 35000 - (save.stage === 'home' ? 0 : trip.fare),
-    location: save.stage === 'home' ? places.home.name
-      : save.stage === 'travel' ? 'In transit' : places.casting.name,
-  };
+  return route[route.length - 1];
 }
 
 export function clock(minute: number) {

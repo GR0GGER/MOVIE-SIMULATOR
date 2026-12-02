@@ -1,17 +1,21 @@
 # Hollywood · From Extra to Icon
 
-A single-player career simulator. The first playtest follows one audition in Los Angeles on March 18, 1996.
+A single-player career simulator. Start in East Hollywood, Los Angeles, or Hunts Point, New York City, in 1996 or 2000. Each starter has a shared apartment, limited savings, a basic phone, and an empty calendar.
 
 ## Play
 
-Download and extract `hollywood-playtest` from the latest successful **Browser playtest** run in GitHub Actions. Open `index.html` in a recent browser with WebGL enabled. The file includes its own map data and runs offline. Windows users can open it in Edge or Chrome.
+Download and extract `hollywood-playtest` from the latest successful **Browser playtest** run in GitHub Actions. Open `index.html` in a recent browser with WebGL enabled. The career simulation and overview map run offline. Street-level tiles stream while online.
 
-Browse the world with the globe button and return to your position with the crosshair. Take the bus to Silverline Casting, then choose how to read for the role. Progress autosaves when browser storage is available. Export your save before moving to another browser or opening an updated download, then import it in the new build.
+Use the phone directory or research casting in the simulated browser. Applications can take days and can be declined or go unanswered. Confirm an invitation or add an open call to your calendar before arranging travel. The Portfolio panel provides starter visits, equipment and representation. Export saves before changing browsers or switching to a new version of the downloaded file. Old playtest saves retain their city and any completed audition credit. The previous preset appointment is cleared.
+
+## Map coverage
+
+OpenFreeMap streams OpenStreetMap vector tiles for the current view. At street zoom, the renderer includes mapped service roads and paths, including alleys where present in the data. Unmapped streets, missing tiles and provider generalization can affect coverage. Offline, the public-domain Natural Earth overview and bundled transit geometry provide limited street detail. The audition trips use subsets of [LA Metro Line 2 geometry](https://github.com/LACMTA/gtfs-bus/tree/2199ceb2a3c07ca6f029cbcb10b7dc4c605c40fb) and [2019 MTA Bx6 geometry](https://github.com/anastasiaclark/MTA-Mass-Transit/tree/597aed9b51e2bc5b83290857934c986e3b964437/october2019/bx_bus). Basemap geography is modern. Starter rooms, local casting desks, fares and travel times are game scenario data.
+
+## Historical listings
+
+The initial reference includes eight films with IMDb IDs and U.S. release dates. Release metadata was cross-checked where available against the [Vega movie dataset](https://github.com/vega/vega-datasets/blob/192178cf90a83fedccbab80c1f067c29cac6a697/data/movies.json). Listings link to IMDb release information. Estimated casting lead times are subtracted from the release dates to determine when each simulated listing appears and closes. Individual roles, studio submission rules and casting windows are gameplay simulations. Independent fictional projects supplement the historical sample. Real publication schedules, film credits, exact historical casting records, and full IMDb dataset synchronization are outside this playtest.
 
 ## Develop
 
-Use Node.js 24 and run `npm ci`. Start the development server with `npm run dev` on port 3000. Use `npm test` for the simulation tests and `npm run build` for the portable build. Run `npm run test:browser` after building to exercise the production file in the bundled Linux Chromium. On other platforms, set `CHROMIUM_PATH` to an installed Chromium binary or run `npx playwright-core install chromium` first.
-
-## Map and scenario
-
-World boundaries and regional major roads come from [Natural Earth](https://www.naturalearthdata.com/), public-domain 1:50m admin-0 countries and 1:10m roads. The repository bundles the boundaries and the subset of major roads intersecting Greater Los Angeles. The basemap uses modern geography and zooms from a world overview to regional detail. The detailed roads shown around Hollywood are street corridors traced by [LA Metro bus route geometry](https://github.com/LACMTA/gtfs-bus/tree/2199ceb2a3c07ca6f029cbcb10b7dc4c605c40fb). The audition route follows the mapped Line 2 geometry along Sunset Boulevard and its distance is computed from the coordinates. The surrounding layer covers selected bus corridors. The office, appointment, fare and travel time are scenario data.
+Use Node.js 24 and run `npm ci`. Start the development server with `npm run dev` on port 3000. Use `npm test` for the simulation tests and `npm run build` for the portable build. Run `npm run test:browser` after building to exercise the production file in bundled Linux Chromium. On other platforms, set `CHROMIUM_PATH` or run `npx playwright-core install chromium` first. Set `LIVE_STREET_MAP=1` to validate the live street provider instead of the offline career flow.

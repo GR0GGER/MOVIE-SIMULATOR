@@ -22,6 +22,11 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run test:browser
+      - name: Check live street tiles
+        run: npm run test:browser
+        env:
+          LIVE_STREET_MAP: '1'
+        continue-on-error: true
       - uses: actions/upload-artifact@v4
         with:
           name: hollywood-playtest

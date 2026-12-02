@@ -117,3 +117,32 @@ footer { display: flex; justify-content: space-between; align-items: start; gap:
   .assignment-body { padding: 18px; }
   footer { flex-wrap: wrap; }
 }
+
+.city-picker { padding: clamp(24px, 5vw, 56px); border: 1px solid var(--border); border-radius: 14px; background: #191c1b; }
+.city-picker h1 { font-size: clamp(38px, 5vw, 60px); }
+.city-picker p { color: var(--muted); }
+.city-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr)); gap: 12px; margin: 24px 0 0; }
+.city-option { display: flex; align-items: center; gap: 12px; text-align: left; min-height: 76px; padding: 14px; border: 1px solid #3c453b; border-radius: 8px; background: #222822; color: #edf1e8; }
+.city-option:hover { background: #303e2e; border-color: #748970; }
+.city-option .location-icon { flex: 0 0 40px; }
+.city-option > svg { margin-left: auto; flex: none; color: var(--accent); }
+.city-option strong, .city-option small { display: block; }
+.city-option small { color: #aab8a3; margin-top: 4px; }
+.city-picker > .text-button { margin-top: 15px; }
+.street-status { position: absolute; z-index: 2; left: 16px; top: 54px; display: flex; align-items: center; gap: 8px; padding: 5px 8px; border: 1px solid #3a423c; border-radius: 6px; background: #191d1b; color: #d3ddd1; font-size: 11px; }
+.street-status button { color: var(--accent); background: transparent; border: 0; border-radius: 3px; padding: 2px; text-decoration: underline; }
+.attribution { max-width: calc(100% - 102px); line-height: 1.4; }
+.career-panel { display: flex; flex-direction: column; min-width: 0; }
+.career-panel .assignment-body { max-height: 470px; overflow: auto; }
+.career-nav, .time-actions { display: flex; flex-wrap: wrap; gap: 5px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.career-nav button { border: 0; border-radius: 5px; background: transparent; color: var(--muted); font: inherit; font-size: 11px; font-weight: 700; padding: 7px; }
+.career-nav button[aria-pressed=true] { color: var(--accent); background: #2f3a2d; }
+.time-actions { margin-top: auto; border-top: 1px solid var(--border); border-bottom: 0; justify-content: space-between; }
+.listing { padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.listing small { display: block; color: var(--muted); line-height: 1.5; margin-top: 4px; }
+.listing a { color: var(--accent); }
+.field { display: grid; gap: 5px; margin: 12px 0; font-size: 12px; color: var(--muted); }
+.field select, .field input { width: 100%; padding: 7px; border: 1px solid #455145; border-radius: 6px; background: #242a24; color: #edf1e8; font: inherit; }
+.city-picker .field { max-width: 180px; }
+button:disabled { opacity: .53; cursor: default; }
+.career-panel h3 { font-size: 14px; margin: 18px 0 6px; }

@@ -5,11 +5,12 @@ import type { FeatureCollection } from 'geojson';
 import countries from './data/countries.json';
 import roads from './data/roads.json';
 import corridors from './data/hollywood-corridors.json';
-import { places, route, routePosition, type Save } from './simulation.ts';
+import { routePosition } from './simulation.ts';
+import { cities, type CityId } from './cities.ts';
+import { addStreetMap, removeStreetMap, streetGlyphs, streetSource } from './street-map.ts';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
-const overview: [number, number] = [-118.31, 34.098];
-const labels: [string, [number, number], boolean?][] = [
+const laLabels: [string, [number, number], boolean?][] = [
   ['LOS ANGELES', [-118.276, 34.074], true],
   ['HOLLYWOOD', [-118.329, 34.108]],
   ['EAST HOLLYWOOD', [-118.287, 34.111]],
@@ -23,14 +24,20 @@ const labels: [string, [number, number], boolean?][] = [
   ['GLENDALE', [-118.246, 34.144]],
 ];
 
-export function WorldMap({ stage, progress, onSelect }: {
-  stage: Save['stage']; progress: number; onSelect: () => void;
+export function WorldMap({ cityId, showRoute, atVenue, journeyProgress, onSelect }: {
+  cityId: CityId; showRoute: boolean; atVenue: boolean; journeyProgress: number | null; onSelect: () => void;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MapInstance | null>(null);
+  const retryStreetMap = useRef<() => void>(() => {});
+  const pin = useRef<HTMLButtonElement | null>(null);
+  const visibleRoute = useRef(showRoute);
   const player = useRef<maplibregl.Marker | null>(null);
   const [hasMap, setHasMap] = useState(false);
   const [mapError, setMapError] = useState(false);
+  const [streetState, setStreetState] = useState<'loading' | 'ready' | 'unavailable'>('loading');
+  const city = cities[cityId];
+  const { route } = city;
 
   useEffect(() => {
     if (!container.current) return;
@@ -38,10 +45,10 @@ export function WorldMap({ stage, progress, onSelect }: {
     try {
       instance = new maplibregl.Map({
         container: container.current,
-        center: overview, zoom: 12.4, minZoom: 1, maxZoom: 17,
+        center: routePosition(cityId, 0.5), zoom: 12.4, minZoom: 1, maxZoom: 20,
         dragRotate: false, pitchWithRotate: false,
         style: {
-          version: 8,
+          version: 8, glyphs: streetGlyphs,
           sources: {
             countries: { type: 'geojson', data: countries as FeatureCollection, maxzoom: 8 },
             corridors: { type: 'geojson', data: corridors as FeatureCollection },
@@ -64,10 +71,13 @@ export function WorldMap({ stage, progress, onSelect }: {
               layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: {
                 'line-color': '#596561', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1, 13, 4, 17, 14],
               } },
+            { id: 'bronx-corridor', type: 'line', source: 'route', minzoom: 10,
+              paint: { 'line-color': '#596561', 'line-width': 6 },
+              layout: { visibility: cityId === 'new-york' ? 'visible' : 'none' } },
             { id: 'route-shadow', type: 'line', source: 'route', minzoom: 10,
-              layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#4f6755', 'line-width': 6 } },
+              layout: { 'line-join': 'round', 'line-cap': 'round', visibility: 'none' }, paint: { 'line-color': '#4f6755', 'line-width': 6 } },
             { id: 'route', type: 'line', source: 'route', minzoom: 10,
-              layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: {
+              layout: { 'line-join': 'round', 'line-cap': 'round', visibility: 'none' }, paint: {
                 'line-color': '#bce6a0', 'line-width': 3, 'line-dasharray': [2, 1.4],
               } },
           ],
@@ -79,14 +89,41 @@ export function WorldMap({ stage, progress, onSelect }: {
     }
 
     map.current = instance;
+    let retryTimer: ReturnType<typeof setTimeout>;
+    let streetReady = false;
+    const fallbackLayers = cityId === 'los-angeles' ? ['corridor-case', 'corridors'] : ['bronx-corridor'];
+    const setFallback = (visible: boolean) => {
+      for (const id of fallbackLayers) instance.setLayoutProperty(id, 'visibility', visible ? 'visible' : 'none');
+    };
+    const tryStreetMap = () => {
+      clearTimeout(retryTimer);
+      if (instance.getSource(streetSource)) removeStreetMap(instance);
+      streetReady = false;
+      setFallback(true);
+      setStreetState('loading');
+      addStreetMap(instance);
+      retryTimer = setTimeout(() => setStreetState('unavailable'), 10000);
+    };
+    instance.on('sourcedata', event => {
+      if (event.sourceId !== streetSource || event.tile?.state !== 'loaded') return;
+      if (streetReady) return;
+      streetReady = true;
+      clearTimeout(retryTimer);
+      setStreetState('ready');
+      setFallback(false);
+    });
+    instance.on('error', event => {
+      if ('sourceId' in event && event.sourceId === streetSource && !streetReady) setStreetState('unavailable');
+    });
     instance.touchZoomRotate.disableRotation();
     instance.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right');
     const markers: maplibregl.Marker[] = [];
     const sunsetLabel = document.createElement('span');
     sunsetLabel.className = 'street-label';
-    sunsetLabel.textContent = 'Sunset Blvd';
+    sunsetLabel.textContent = city.streetLabel;
     const sunsetMarker = new maplibregl.Marker({ element: sunsetLabel, offset: [0, -13] })
-      .setLngLat(route[Math.floor(route.length / 2)]).addTo(instance);
+      .setLngLat(routePosition(cityId, 0.5)).addTo(instance);
+    const labels = cityId === 'los-angeles' ? laLabels : [];
     for (const [name, coordinates, major] of labels) {
       const label = document.createElement('span');
       label.className = major ? 'map-label major' : 'map-label';
@@ -95,30 +132,40 @@ export function WorldMap({ stage, progress, onSelect }: {
       markers.push(new maplibregl.Marker({ element: label }).setLngLat(coordinates).addTo(instance));
     }
     const destination = document.createElement('button');
+    pin.current = destination;
     destination.type = 'button';
     destination.className = 'destination-pin';
-    destination.setAttribute('aria-label', 'Select Silverline Casting on map');
-    destination.innerHTML = '<span class="pin-square" aria-hidden="true">✦</span><span class="pin-caption">Silverline Casting</span>';
+    destination.setAttribute('aria-label', `Select ${city.casting} on map`);
+    destination.innerHTML = '<span class="pin-square" aria-hidden="true">✦</span><span class="pin-caption"></span>';
+    destination.querySelector('.pin-caption')!.textContent = city.casting;
     destination.addEventListener('click', onSelect);
     const destinationMarker = new maplibregl.Marker({ element: destination, anchor: 'bottom' })
-      .setLngLat([...places.casting.coordinates]).addTo(instance);
+      .setLngLat(routePosition(cityId, 1)).addTo(instance);
     const dot = document.createElement('div');
     dot.className = 'player-pin';
     dot.setAttribute('role', 'img');
     dot.setAttribute('aria-label', 'Player location');
-    player.current = new maplibregl.Marker({ element: dot }).setLngLat([...places.home.coordinates]).addTo(instance);
+    player.current = new maplibregl.Marker({ element: dot }).setLngLat(routePosition(cityId, 0)).addTo(instance);
     const updateVisibility = () => {
       const zoom = instance.getZoom();
       markers.forEach((marker, index) => {
         marker.getElement().hidden = zoom < (labels[index][2] ? 9 : 11.6);
       });
-      destination.hidden = zoom < 10;
+      destination.hidden = !visibleRoute.current || zoom < 10;
       sunsetLabel.hidden = zoom < 11.6;
     };
     instance.on('zoom', updateVisibility);
-    instance.once('load', () => setHasMap(true));
+    retryStreetMap.current = tryStreetMap;
+    instance.once('load', () => {
+      setHasMap(true);
+      if (navigator.onLine) tryStreetMap();
+      else setStreetState('unavailable');
+    });
     updateVisibility();
     return () => {
+      clearTimeout(retryTimer);
+      retryStreetMap.current = () => {};
+      pin.current = null;
       destination.removeEventListener('click', onSelect);
       destinationMarker.remove();
       sunsetMarker.remove();
@@ -128,31 +175,49 @@ export function WorldMap({ stage, progress, onSelect }: {
       instance.remove();
       map.current = null;
     };
-  }, [onSelect]);
+  }, [cityId, city, route, onSelect]);
 
   useEffect(() => {
-    const location = stage === 'home' ? 0 : stage === 'travel' ? progress : 1;
-    player.current?.setLngLat(routePosition(location));
-  }, [stage, progress]);
+    visibleRoute.current = showRoute;
+    const instance = map.current;
+    if (!instance || !hasMap) return;
+    for (const id of ['route-shadow', 'route']) instance.setLayoutProperty(id, 'visibility', showRoute ? 'visible' : 'none');
+    if (pin.current) pin.current.hidden = !showRoute || instance.getZoom() < 10;
+  }, [showRoute, hasMap]);
+
+  useEffect(() => {
+    player.current?.setLngLat(routePosition(cityId, journeyProgress ?? Number(atVenue)));
+  }, [cityId, atVenue, journeyProgress]);
 
   const recenter = () => map.current?.flyTo({
-    center: routePosition(stage === 'home' ? 0 : stage === 'travel' ? progress : 1), zoom: 13,
+    center: routePosition(cityId, journeyProgress ?? Number(atVenue)), zoom: 15,
   });
 
   return <section className="map-frame" aria-label="World map">
     <div className="map-canvas" ref={container} data-ready={hasMap} />
     {mapError && <p className="map-error" role="status">WebGL is unavailable. You can continue your trip from the audition panel.</p>}
-    <div className="map-location"><MapPin size={14} /> <span>LOS ANGELES <b> / </b> CALIFORNIA</span></div>
+    <div className="map-location"><MapPin size={14} /> <span>{city.name.toUpperCase()} <b> / </b> {city.region.toUpperCase()}</span></div>
     <div className="map-controls">
       <button type="button" aria-label="Zoom in" onClick={() => map.current?.zoomIn()}><Plus size={19} /></button>
       <button type="button" aria-label="Zoom out" onClick={() => map.current?.zoomOut()}><Minus size={19} /></button>
       <button type="button" aria-label="Show entire world" onClick={() => map.current?.flyTo({ center: [0, 20], zoom: 1.25 })}><Globe2 size={17} /></button>
       <button type="button" aria-label="Center on player" onClick={recenter}><Crosshair size={18} /></button>
     </div>
+    {!mapError && <div className="street-status" data-streets={streetState}>
+      <span role="status">{streetState === 'ready' ? 'Street map · Zoom in for alleys'
+        : streetState === 'loading' ? 'Loading street map…' : 'Offline overview · Limited street detail'}</span>
+      {streetState === 'unavailable' && <button type="button" onClick={() => retryStreetMap.current()}>Retry</button>}
+    </div>}
     <div className="attribution">
       <a href="https://www.naturalearthdata.com/" target="_blank" rel="noreferrer">Natural Earth</a>
       <span> · </span>
-      <a href="https://github.com/LACMTA/gtfs-bus" target="_blank" rel="noreferrer">LA Metro</a>
+      {cityId === 'los-angeles'
+        ? <a href="https://github.com/LACMTA/gtfs-bus" target="_blank" rel="noreferrer">LA Metro</a>
+        : <a href="https://www.mta.info/developers" target="_blank" rel="noreferrer">MTA</a>}
+      {streetState !== 'unavailable' && <>
+        {' · '}<a href="https://openfreemap.org/" target="_blank" rel="noreferrer">OpenFreeMap</a>
+        {' · '}<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
+      </>}
     </div>
   </section>;
 }
