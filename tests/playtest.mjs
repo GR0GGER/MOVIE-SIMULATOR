@@ -143,7 +143,7 @@ try {
     await waypointPage.getByRole('button', { name: /Los Angeles/ }).click();
     await waypointPage.locator('.map-canvas[data-ready=true]').waitFor();
     const canvas = waypointPage.locator('canvas.maplibregl-canvas');
-    await canvas.hover();
+    await canvas.hover({ position: { x: 470, y: 350 } });
     const zoomLabel = waypointPage.locator('.maplibregl-ctrl-scale');
     const beforeZoom = await zoomLabel.textContent();
     await waypointPage.mouse.wheel(0, -360);
