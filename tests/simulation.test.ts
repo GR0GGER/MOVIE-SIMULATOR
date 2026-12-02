@@ -102,3 +102,29 @@ test('the Bronx subway itinerary joins two mapped trains with a walking transfer
   assert.equal(career.location, 'casting');
   assert.equal(career.cash, base.cash - plan.fare);
 });
+
+test('both library routes end at the actual named library coordinates', async () => {
+  const { clock } = await import('../src/simulation.ts');
+  assert.equal(clock(12 * 60, 4), '12:00:04');
+  assert.equal(clock(19 * 60 + 12), '19:12');
+  assert.equal(clock(0, 0), '00:00:00');
+  for (const [city, coordinates] of [
+    ['los-angeles', [-118.2889504, 34.0910406]],
+    ['new-york', [-73.894164, 40.818686]],
+  ] as const) {
+    const plan = tripPlan(city, 'home', 'library', 'walk')!;
+    assert.deepEqual(placePosition(city, 'library'), coordinates);
+    assert.deepEqual(plan.legs[0].path.at(-1), coordinates);
+  }
+  const route = tripPlan('los-angeles', 'home', 'photographer', 'bus')!;
+  assert.deepEqual(route.legs[1].path[0], [-118.295966, 34.098016]);
+});
+
+test('older saves in transit can migrate to a recorded route', () => {
+  const c = discover(createCareer('los-angeles', 1996), 'photographer');
+  const onTrip = startJourney(c, 'photographer', 'bus');
+  const { plan, ...oldJourney } = onTrip.journey!;
+  const migrated = parseCareer({ ...onTrip, journey: { ...oldJourney, elapsed: 2000 } });
+  assert.equal(migrated.journey?.elapsed, migrated.journey!.plan!.legs[0].seconds - 1);
+  assert.equal(migrated.cash, onTrip.cash);
+});

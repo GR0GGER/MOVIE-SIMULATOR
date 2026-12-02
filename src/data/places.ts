@@ -1,0 +1,40 @@
+import type { CityId } from '../cities.ts';
+import type { Coordinates, PlaceId } from '../mobility.ts';
+
+type Site = {
+  coordinates: Coordinates;
+  corridor: number;
+  name?: string;
+  address?: string;
+  access?: Coordinates[];
+};
+
+export const sites: Record<CityId, Record<PlaceId, Site>> = {
+  'los-angeles': {
+    home: { coordinates: [-118.293949, 34.09815], corridor: 0 },
+    casting: { coordinates: [-118.326322, 34.098018], corridor: 1 },
+    library: {
+      coordinates: [-118.2889504, 34.0910406], corridor: 0,
+      name: 'Cahuenga Branch Library', address: '4591 Santa Monica Blvd, Los Angeles',
+      access: [[-118.29179, 34.09079], [-118.29176, 34.09816]],
+    },
+    photographer: { coordinates: [-118.305603, 34.09825], corridor: 0.36 },
+    school: { coordinates: [-118.312078, 34.09825], corridor: 0.56 },
+    shop: { coordinates: [-118.317258, 34.09792], corridor: 0.72 },
+    post: { coordinates: [-118.321466, 34.09789], corridor: 0.85 },
+    copy: { coordinates: [-118.30269, 34.09828], corridor: 0.27 },
+  },
+  'new-york': {
+    home: { coordinates: [-73.885889, 40.814582], corridor: 0 },
+    casting: { coordinates: [-73.920744, 40.826284], corridor: 1 },
+    library: {
+      coordinates: [-73.894164, 40.818686], corridor: 0.2477,
+      name: 'Hunts Point Library', address: '877 Southern Boulevard, The Bronx',
+    },
+    photographer: { coordinates: [-73.896525, 40.82113], corridor: 0.36 },
+    school: { coordinates: [-73.903738, 40.823], corridor: 0.56 },
+    shop: { coordinates: [-73.910134, 40.82468], corridor: 0.72 },
+    post: { coordinates: [-73.914859, 40.82435], corridor: 0.85 },
+    copy: { coordinates: [-73.892718, 40.82082], corridor: 0.27 },
+  },
+};

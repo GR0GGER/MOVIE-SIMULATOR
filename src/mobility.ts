@@ -1,3 +1,4 @@
+import { sites } from './data/places.ts';
 import { fourTrain, sixTrain } from './data/bronx-rail.ts';
 import { cities, type CityId } from './cities.ts';
 import { distanceKm, routePosition } from './simulation.ts';
@@ -11,21 +12,21 @@ type LegMode = Transport | 'wait';
 export const modeNames: Record<LegMode, string> = { walk: 'On foot', bus: 'City bus', taxi: 'Taxi', train: 'Subway', wait: 'Waiting to board' };
 
 export const placeDetails = {
-  home: { icon: '⌂', progress: 0 },
-  casting: { icon: '★', progress: 1 },
-  library: { icon: '▤', progress: 0.19 },
-  photographer: { icon: '◉', progress: 0.36 },
-  school: { icon: '🎭', progress: 0.56 },
-  shop: { icon: '▣', progress: 0.72 },
-  post: { icon: '✉', progress: 0.85 },
-  copy: { icon: '⌨', progress: 0.27 },
-} satisfies Record<PlaceId, { icon: string; progress: number }>;
+  home: { icon: '⌂' },
+  casting: { icon: '★' },
+  library: { icon: '▤' },
+  photographer: { icon: '◉' },
+  school: { icon: '🎭' },
+  shop: { icon: '▣' },
+  post: { icon: '✉' },
+  copy: { icon: '⌨' },
+} satisfies Record<PlaceId, { icon: string }>;
 
 export function placeName(city: CityId, place: PlaceId) {
   switch (place) {
     case 'home': return 'Starter apartment';
     case 'casting': return cities[city].casting;
-    case 'library': return 'Public library';
+    case 'library': return sites[city].library.name!;
     case 'photographer': return 'Portrait studio';
     case 'school': return 'Acting school';
     case 'shop': return 'Electronics shop';
@@ -39,37 +40,45 @@ export function isPlace(value: unknown): value is PlaceId {
 }
 
 export function placePosition(city: CityId, id: PlaceId): Coordinates {
-  return routePosition(city, placeDetails[id].progress);
+  return sites[city][id].coordinates;
 }
 
-const busStops: Record<CityId, [number, string][]> = {
+const busStops: Record<CityId, [number, string, Coordinates][]> = {
   'los-angeles': [
-    [0.0623, 'Sunset / Edgemont'], [0.1401, 'Sunset / Alexandria'], [0.2078, 'Sunset / Normandie'],
-    [0.2789, 'Sunset / Kingsley'], [0.4620, 'Sunset / Western'], [0.6018, 'Sunset / Wilton'],
-    [0.7371, 'Sunset / Bronson'], [0.8809, 'Sunset / Gower'],
+    [0.0623, 'Sunset / Edgemont', [-118.295966, 34.098016]], [0.1401, 'Sunset / Alexandria', [-118.298483, 34.098007]], [0.2078, 'Sunset / Normandie', [-118.300677, 34.098002]],
+    [0.2789, 'Sunset / Kingsley', [-118.302979, 34.097999]], [0.4620, 'Sunset / Western', [-118.308905, 34.097984]], [0.6018, 'Sunset / Wilton', [-118.313431, 34.098222]],
+    [0.7371, 'Sunset / Bronson', [-118.317811, 34.098183]], [0.8809, 'Sunset / Gower', [-118.322467, 34.097907]],
   ],
   'new-york': [
-    [0.0520, 'Hunts Point Av / Faile St'], [0.0923, 'Hunts Point Av / Lafayette Av'],
-    [0.1594, 'Hunts Point Av / Seneca Av'], [0.2185, 'Hunts Point Av / Bruckner Blvd'],
-    [0.2413, 'Hunts Point Av / Southern Blvd'], [0.2828, 'E 163 St / Simpson St'],
-    [0.3633, 'E 163 St / Intervale Av'], [0.4150, 'E 163 St / Westchester Av'],
-    [0.4947, 'E 163 St / Prospect Av'], [0.5584, 'E 163 St / Tinton Av'],
-    [0.6228, 'E 163 St / Trinity Av'], [0.6940, 'E 163 St / 3 Av'],
-    [0.8181, 'E 161 St / Melrose Av'], [0.8893, 'E 161 St / Park Av'],
-    [0.9461, 'E 161 St / Morris Av'],
+    [0.0520, 'Hunts Point Av / Faile St', [-73.887208, 40.815915]], [0.0923, 'Hunts Point Av / Lafayette Av', [-73.88816, 40.81696]],
+    [0.1594, 'Hunts Point Av / Seneca Av', [-73.889683, 40.819273]], [0.2185, 'Hunts Point Av / Bruckner Blvd', [-73.890936, 40.820353]],
+    [0.2413, 'Hunts Point Av / Southern Blvd', [-73.891511, 40.820942]], [0.2828, 'E 163 St / Simpson St', [-73.893261, 40.82101]],
+    [0.3633, 'E 163 St / Intervale Av', [-73.896763, 40.821064]], [0.4150, 'E 163 St / Westchester Av', [-73.898853, 40.820972]],
+    [0.4947, 'E 163 St / Prospect Av', [-73.90107, 40.822313]], [0.5584, 'E 163 St / Tinton Av', [-73.903638, 40.822922]],
+    [0.6228, 'E 163 St / Trinity Av', [-73.906235, 40.823544]], [0.6940, 'E 163 St / 3 Av', [-73.909103, 40.824299]],
+    [0.8181, 'E 161 St / Melrose Av', [-73.913643, 40.824041]], [0.8893, 'E 161 St / Park Av', [-73.916451, 40.824865]],
+    [0.9461, 'E 161 St / Morris Av', [-73.918605, 40.82569]],
   ],
 };
 
+export function placeAddress(city: CityId, id: PlaceId) {
+  return sites[city][id].address;
+}
+
 export type Leg = {
-  mode: LegMode; from: number; to: number; seconds: number;
+  mode: LegMode; seconds: number;
   phase?: 'pickup' | 'stop' | 'egress';
   stop?: string;
-  path?: Coordinates[];
+  path: Coordinates[];
   label?: string;
+  routed?: boolean;
+  marker?: Coordinates;
 };
 
+export type TripPlan = { legs: Leg[]; fare: number; seconds: number };
+
 export type Journey = {
-  from: PlaceId; destination: PlaceId; method: Transport; leg: number; elapsed: number;
+  from: PlaceId; destination: PlaceId; method: Transport; leg: number; elapsed: number; plan?: TripPlan;
 };
 
 function subwayPlan(city: CityId, from: PlaceId, to: PlaceId) {
@@ -80,22 +89,31 @@ function subwayPlan(city: CityId, from: PlaceId, to: PlaceId) {
   const stations = forward
     ? ['Hunts Point Av', '3 Av–138 St', '138 St–Grand Concourse', '161 St–Yankee Stadium']
     : ['161 St–Yankee Stadium', '138 St–Grand Concourse', '3 Av–138 St', 'Hunts Point Av'];
-  const walk = (a: Coordinates, b: Coordinates, label: string, stop?: string): Leg => ({
-    mode: 'walk', from: 0, to: 0, seconds: Math.max(1, Math.ceil(distanceKm([a, b]) * 750)), path: [a, b], label, stop,
+  // Entrances from the NYC Open Data subway entrances inventory.
+  const entrances: Coordinates[] = [
+    [-73.890442, 40.820819], [-73.925386, 40.810282],
+    [-73.929689, 40.813091], [-73.925745, 40.827854],
+  ];
+  if (!forward) entrances.reverse();
+  const walk = (path: Coordinates[], label: string, stop?: string): Leg => ({
+    mode: 'walk', seconds: Math.max(1, Math.ceil(distanceKm(path) * 750)), path, label,
+    ...(stop ? { stop } : {}),
   });
-  const wait = (point: Coordinates, stop: string): Leg => ({ mode: 'wait', from: 0, to: 0, seconds: 300, path: [point], stop });
+  const wait = (point: Coordinates, marker: Coordinates, stop: string): Leg => ({ mode: 'wait', seconds: 300, path: [point], marker, stop });
   const rail = (path: Coordinates[], label: string): Leg => ({
-    mode: 'train', from: 0, to: 0, seconds: Math.ceil(distanceKm(path) * 145), path, label,
+    mode: 'train', seconds: Math.ceil(distanceKm(path) * 145), path, label,
   });
   const [first, second] = lines;
+  const [entry, exitTransfer, entryTransfer, exit] = entrances;
   const legs = [
-    walk(placePosition(city, from), first[0], 'Walk to the subway'),
-    wait(first[0], stations[0]),
+    walk([placePosition(city, from), entry, first[0]], 'Walk to the subway'),
+    wait(first[0], entry, stations[0]),
     rail(first, services[0]),
-    walk(first[first.length - 1], second[0], 'Walk to transfer station', stations[2]),
-    wait(second[0], stations[2]),
+    walk([first[first.length - 1], exitTransfer, entryTransfer, second[0]], 'Walk to transfer station', stations[2]),
+    wait(second[0], entryTransfer, stations[2]),
     rail(second, services[1]),
-    walk(second[second.length - 1], placePosition(city, to), 'Walk from the subway', stations[3]),
+    { ...walk([second[second.length - 1], exit, placePosition(city, to)], 'Walk from the subway', stations[3]),
+      phase: 'egress' as const, marker: exit },
   ];
   return { legs, fare: 550, seconds: legs.reduce((total, leg) => total + leg.seconds, 0) };
 }
@@ -103,36 +121,63 @@ function subwayPlan(city: CityId, from: PlaceId, to: PlaceId) {
 export function tripPlan(city: CityId, from: PlaceId, destination: PlaceId, method: Transport) {
   if (from === destination) return null;
   if (method === 'train') return subwayPlan(city, from, destination);
-  const start = placeDetails[from].progress;
-  const end = placeDetails[destination].progress;
-  const length = distanceKm(cities[city].route);
+  const start = sites[city][from].corridor;
+  const end = sites[city][destination].corridor;
   const direction = Math.sign(end - start);
-  const makeLeg = (mode: Transport, a: number, b: number, kph: number, phase?: Leg['phase']): Leg => ({
-    mode, from: a, to: b, seconds: Math.max(1, Math.ceil(length * Math.abs(b - a) * 3600 / kph)), phase,
-  });
+  const accessPath = (place: PlaceId) => [placePosition(city, place), ...(sites[city][place].access ?? [])];
+  const makeLeg = (mode: Transport, a: number, b: number, kph: number, startPlace?: PlaceId, endPlace?: PlaceId, phase?: Leg['phase']): Leg => {
+    const path = [
+      ...(startPlace ? accessPath(startPlace) : []),
+      ...corridorPath(city, a, b),
+      ...(endPlace ? accessPath(endPlace).reverse() : []),
+    ];
+    return { mode, path, seconds: Math.max(1, Math.ceil(distanceKm(path) * 3600 / kph)), ...(phase ? { phase } : {}) };
+  };
 
   if (method === 'walk') {
-    const legs = [makeLeg('walk', start, end, 4.8)];
+    const legs = [makeLeg('walk', start, end, 4.8, from, destination)];
     return { legs, fare: 0, seconds: legs[0].seconds };
   }
 
-  const gap = Math.abs(end - start);
+  if (method === 'taxi') {
+    const path = makeLeg('walk', start, end, 4.8, from, destination).path;
+    const length = distanceKm(path);
+    const edge = Math.min(0.12, 0.035 / length);
+    const pickup = pathPosition(path, edge);
+    const dropoff = pathPosition(path, 1 - edge);
+    const make = (mode: Transport, points: Coordinates[], kph: number, phase?: Leg['phase']): Leg => ({
+      mode, path: points, ...(phase ? { phase } : {}), seconds: Math.max(1, Math.ceil(distanceKm(points) * 3600 / kph)),
+    });
+    let cumulative = 0;
+    const ride = path.filter((point, index) => {
+      if (index) cumulative += distanceKm([path[index - 1], point]);
+      return cumulative > edge * length && cumulative < (1 - edge) * length;
+    });
+    const legs = [
+      make('walk', [path[0], pickup], 4.8, 'pickup'),
+      { mode: 'wait', path: [pickup], seconds: 180, stop: 'Taxi pickup' } satisfies Leg,
+      make('taxi', [pickup, ...ride, dropoff], 28),
+      { ...make('walk', [dropoff, path[path.length - 1]], 4.8, 'egress'), stop: 'Taxi drop-off' },
+    ];
+    return { legs, fare: 450 + Math.ceil(distanceKm(legs[2].path) * 160), seconds: legs.reduce((total, leg) => total + leg.seconds, 0) };
+  }
+
   const stops = busStops[city].filter(([position]) => direction * (position - start) > 0 && direction * (end - position) > 0);
-  if (method === 'bus' && stops.length < 2) return null;
+  if (stops.length < 2) return null;
   if (direction < 0) stops.reverse();
-  const access = Math.min(gap * 0.22, 0.035);
-  const [pickup, pickupName] = method === 'bus' ? stops[0] : [start + direction * access, 'Taxi pickup'] as const;
-  const [dropoff, dropoffName] = method === 'bus' ? stops[stops.length - 1] : [end - direction * access, 'Taxi drop-off'] as const;
-  const legs: Leg[] = [
-    makeLeg('walk', start, pickup, 4.8, method === 'bus' ? 'stop' : 'pickup'),
-    { mode: 'wait', from: pickup, to: pickup, seconds: method === 'bus' ? 300 : 180, stop: pickupName },
-    makeLeg(method, pickup, dropoff, method === 'bus' ? 18 : 28),
-    { ...makeLeg('walk', dropoff, end, 4.8, 'egress'), stop: dropoffName },
-  ];
-  return {
-    legs, fare: method === 'bus' ? cities[city].fare : 450 + Math.ceil(gap * length * 160),
-    seconds: legs.reduce((total, leg) => total + leg.seconds, 0),
+  const [pickup, pickupName, pickupPoint] = stops[0];
+  const [dropoff, dropoffName, dropoffPoint] = stops[stops.length - 1];
+  const appendAccess = (leg: Leg, before: Coordinates[], after: Coordinates[], kph: number): Leg => {
+    const path = [...before, ...leg.path, ...after];
+    return { ...leg, path, seconds: Math.max(1, Math.ceil(distanceKm(path) * 3600 / kph)) };
   };
+  const legs: Leg[] = [
+    appendAccess(makeLeg('walk', start, pickup, 4.8, from, undefined, 'stop'), [], [pickupPoint], 4.8),
+    { mode: 'wait', path: [pickupPoint], seconds: 300, stop: pickupName },
+    appendAccess(makeLeg('bus', pickup, dropoff, 18), [pickupPoint], [dropoffPoint], 18),
+    { ...appendAccess(makeLeg('walk', dropoff, end, 4.8, undefined, destination, 'egress'), [dropoffPoint], [], 4.8), stop: dropoffName },
+  ];
+  return { legs, fare: cities[city].fare, seconds: legs.reduce((total, leg) => total + leg.seconds, 0) };
 }
 
 export function legName(leg: Leg) {
@@ -144,14 +189,9 @@ export function legName(leg: Leg) {
 }
 
 export function journeyPosition(city: CityId, journey: Journey) {
-  const leg = tripPlan(city, journey.from, journey.destination, journey.method)?.legs[journey.leg];
+  const leg = journeyPlan(city, journey)?.legs[journey.leg];
   if (!leg) return placePosition(city, journey.from);
-  if (leg.path) return pathPosition(leg.path, journey.elapsed / leg.seconds);
-  return routePosition(city, leg.from + (leg.to - leg.from) * Math.min(journey.elapsed / leg.seconds, 1));
-}
-
-export function legStart(city: CityId, leg: Leg) {
-  return leg.path?.[0] ?? routePosition(city, leg.from);
+  return pathPosition(leg.path, journey.elapsed / leg.seconds);
 }
 
 function pathPosition(path: Coordinates[], fraction: number): Coordinates {
@@ -168,10 +208,15 @@ function pathPosition(path: Coordinates[], fraction: number): Coordinates {
   return path[path.length - 1];
 }
 
-export function journeyLine(city: CityId, from: PlaceId, to: PlaceId, method: Transport): Coordinates[] {
-  if (method === 'train') return subwayPlan(city, from, to)?.legs.flatMap(leg => leg.path ?? []) ?? [];
-  const start = placeDetails[from].progress;
-  const end = placeDetails[to].progress;
+export function journeyPlan(city: CityId, journey: Journey) {
+  return journey.plan ?? tripPlan(city, journey.from, journey.destination, journey.method);
+}
+
+export function journeyLine(plan: TripPlan): Coordinates[] {
+  return plan.legs.flatMap(leg => leg.path);
+}
+
+function corridorPath(city: CityId, start: number, end: number): Coordinates[] {
   const route = cities[city].route;
   const total = distanceKm(route);
   const low = Math.min(start, end);
@@ -181,5 +226,5 @@ export function journeyLine(city: CityId, from: PlaceId, to: PlaceId, method: Tr
     if (index) length += distanceKm([route[index - 1], point]);
     return length > low * total && length < high * total;
   });
-  return [placePosition(city, from), ...(start < end ? between : between.reverse()), placePosition(city, to)];
+  return [routePosition(city, start), ...(start < end ? between : between.reverse()), routePosition(city, end)];
 }

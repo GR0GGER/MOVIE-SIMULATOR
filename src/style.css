@@ -157,3 +157,5 @@ button:disabled { opacity: .53; cursor: default; }
 .destination-pin:hover .pin-caption, .destination-pin:focus .pin-caption { opacity: 1; }
 .player-pin[data-mode=bus], .player-pin[data-mode=taxi] { background: #e8ca85; border-color: #fff3d4; }
 .player-pin[data-mode=train] { background: #e8ca85; border-color: #fff3d4; }
+.destination-pin { position: absolute; width: 31px; height: 31px; margin: 0; gap: 0; }
+.destination-pin .pin-caption { position: absolute; top: 35px; left: 50%; transform: translateX(-50%); }

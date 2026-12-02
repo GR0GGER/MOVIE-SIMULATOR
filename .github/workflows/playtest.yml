@@ -27,6 +27,11 @@ jobs:
         env:
           LIVE_STREET_MAP: '1'
         continue-on-error: true
+      - name: Check live street routing
+        run: npm run test:browser
+        env:
+          LIVE_ROUTING: '1'
+        continue-on-error: true
       - uses: actions/upload-artifact@v4
         with:
           name: hollywood-playtest

@@ -39,8 +39,9 @@ export function routePosition(city: CityId, progress: number): [number, number] 
 }
 
 export function clock(minute: number, second?: number) {
-  const hour = Math.floor(minute / 60) % 24;
-  return `${hour % 12 || 12}:${String(minute % 60).padStart(2, '0')}${second === undefined ? '' : `:${String(second).padStart(2, '0')}`} ${hour < 12 ? 'AM' : 'PM'}`;
+  const hour = String(Math.floor(minute / 60) % 24).padStart(2, '0');
+  const minutes = String(minute % 60).padStart(2, '0');
+  return `${hour}:${minutes}${second === undefined ? '' : `:${String(second).padStart(2, '0')}`}`;
 }
 
 export const money = (cents: number) => new Intl.NumberFormat('en-US', {

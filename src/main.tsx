@@ -11,7 +11,8 @@ import {
   type Career, type Speed, type Year,
 } from './career.ts';
 import { clock, money, distanceKm } from './simulation.ts';
-import { journeyLine, legName, modeNames, placeName, tripPlan, type PlaceId, type Transport } from './mobility.ts';
+import { journeyLine, journeyPlan, legName, modeNames, placeAddress, placeName, placePosition, tripPlan, type PlaceId, type Transport, type TripPlan } from './mobility.ts';
+import { routingProvider, streetEstimate } from './street-routing.ts';
 import { version } from '../package.json';
 import './style.css';
 
@@ -45,6 +46,8 @@ function Game() {
   const [query, setQuery] = useState('');
   const [company, setCompany] = useState('');
   const [transport, setTransport] = useState<Transport>('bus');
+  const [estimate, setEstimate] = useState<{ key: string; plan?: TripPlan; status: 'loading' | 'ready' | 'failed' }>();
+  const estimateRequest = useRef(0);
   const [destination, setDestination] = useState<PlaceId | null>(null);
   const [paused, setPaused] = useState(false);
   const journey = career?.journey;
@@ -118,12 +121,33 @@ function Game() {
   const trainAvailable = !!career && !!target && !!tripPlan(career.city, career.location, target, 'train');
   const selectedTransport = transport === 'bus' && !busAvailable || transport === 'train' && !trainAvailable ? 'walk' : transport;
   const activeTransport = journey?.method ?? selectedTransport;
-  const plan = career && target ? tripPlan(career.city, career.location, target, activeTransport) : null;
+  const routeCity = career?.city;
+  const routeFrom = career?.location;
+  const offlinePlan = useMemo(() => routeCity && routeFrom && target
+    ? tripPlan(routeCity, routeFrom, target, activeTransport) : null, [routeCity, routeFrom, target, activeTransport]);
+  const estimateKey = `${routeCity}/${routeFrom}/${target}/${activeTransport}`;
+  const currentEstimate = estimate?.key === estimateKey ? estimate : undefined;
+  const plan = journey && career ? journeyPlan(career.city, journey) : currentEstimate?.plan ?? offlinePlan;
+  const transitDirections = career && target && (activeTransport === 'bus' || activeTransport === 'train')
+    ? `https://www.google.com/maps/dir/?${new URLSearchParams({
+      api: '1', travelmode: 'transit',
+      origin: [...placePosition(career.city, career.location)].reverse().join(','),
+      destination: [...placePosition(career.city, target)].reverse().join(','),
+    })}` : null;
   const activeLeg = journey && plan?.legs[journey.leg];
-  const lineCity = career?.city;
-  const lineStart = career?.location;
-  const line = useMemo(() => lineCity && lineStart && target && lineStart !== target
-    ? journeyLine(lineCity, lineStart, target, activeTransport) : null, [lineCity, lineStart, target, activeTransport]);
+  const line = useMemo(() => plan ? journeyLine(plan) : null, [plan]);
+
+  async function getEstimate() {
+    if (!offlinePlan) return;
+    const request = ++estimateRequest.current;
+    setEstimate({ key: estimateKey, status: 'loading' });
+    try {
+      const updated = await streetEstimate(offlinePlan, activeTransport);
+      if (request === estimateRequest.current) setEstimate({ key: estimateKey, status: 'ready', plan: updated });
+    } catch {
+      if (request === estimateRequest.current) setEstimate({ key: estimateKey, status: 'failed' });
+    }
+  }
   const busy = !!journey || !!activity;
   const matchingRoles = career ? availableRoles(career).filter(role => {
     const organization = companies.find(item => item.id === role.company);
@@ -183,7 +207,7 @@ function Game() {
         </div>
         <div className="workspace">
           <WorldMap key={career.city} cityId={career.city} location={career.location}
-            discovered={career.discovered} journey={journey ?? null} line={line} onSelect={selectPlace} />
+            discovered={career.discovered} journey={journey ?? null} plan={plan} line={line} onSelect={selectPlace} />
           <aside className="assignment career-panel" ref={panel} tabIndex={-1} aria-label="Career tools">
             <div className="assignment-top"><Film size={16} /><span>CAREER TOOLS</span></div>
             <nav className="career-nav" aria-label="Career tools">
@@ -192,6 +216,7 @@ function Game() {
             <div className="assignment-body">
               {target && <section className="listing trip-planner" aria-label="Trip planner">
                 <strong>{placeName(career.city, target)}</strong>
+                <small>{placeAddress(career.city, target) ?? 'Game location'}</small>
                 {activeLeg && journey && plan ? <>
                   <p role="status">{legName(activeLeg)} · {duration(activeLeg.seconds - journey.elapsed)} left</p>
                   <progress aria-label="Travel leg progress" value={journey.elapsed} max={activeLeg.seconds} />
@@ -200,8 +225,18 @@ function Game() {
                     {Object.entries(transportNames).map(([id, name]) => <option key={id} value={id} disabled={id === 'bus' && !busAvailable || id === 'train' && !trainAvailable}>{name}</option>)}
                   </select></label>
                   <small>{duration(plan.seconds)} · {money(plan.fare)}</small>
+                  <small>{currentEstimate?.status === 'ready'
+                    ? <><a href={routingProvider} target="_blank" rel="noreferrer">FOSSGIS / OpenStreetMap</a> street estimate{activeTransport === 'taxi' && ' for the ride'}</>
+                    : activeTransport === 'bus' || activeTransport === 'train'
+                      ? 'Agency route and stops · Estimated timings'
+                      : 'Offline street estimate'}</small>
+                  {transitDirections && <small><a href={transitDirections} target="_blank" rel="noreferrer">Compare current transit directions</a></small>}
+                  {(activeTransport === 'walk' || activeTransport === 'taxi') && currentEstimate?.status !== 'ready' &&
+                    <button className="text-button" disabled={busy || currentEstimate?.status === 'loading'} onClick={() => void getEstimate()}>
+                      {currentEstimate?.status === 'loading' ? 'Checking street route…' : 'Get online street estimate'}</button>}
+                  {currentEstimate?.status === 'failed' && <small role="status">Street estimate unavailable. You can use the offline route.</small>}
                   <button className="primary full" disabled={busy || career.cash < plan.fare}
-                    onClick={() => { update(c => startJourney(c, target, selectedTransport)); setPaused(false); }}>Start trip</button>
+                    onClick={() => { update(c => startJourney(c, target, selectedTransport, plan)); setPaused(false); }}>Start trip</button>
                 </> : <small>You are here.</small>}
                 {plan && <ol className="trip-legs">{plan.legs.map((leg, index) =>
                   <li key={index} aria-current={journey?.leg === index ? 'step' : undefined}>{legName(leg)}{leg.stop && ` · ${leg.stop}`} · {duration(leg.seconds)}</li>)}</ol>}

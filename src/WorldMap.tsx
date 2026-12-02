@@ -6,7 +6,7 @@ import countries from './data/countries.json';
 import roads from './data/roads.json';
 import corridors from './data/hollywood-corridors.json';
 import { routePosition } from './simulation.ts';
-import { journeyPosition, legStart, placeDetails, placeName, placePosition, tripPlan, type Journey, type PlaceId } from './mobility.ts';
+import { journeyPlan, journeyPosition, placeAddress, placeDetails, placeName, placePosition, type Journey, type PlaceId, type TripPlan } from './mobility.ts';
 import { cities, type CityId } from './cities.ts';
 import { addStreetMap, removeStreetMap, streetGlyphs, streetSource } from './street-map.ts';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -25,9 +25,9 @@ const laLabels: [string, [number, number], boolean?][] = [
   ['GLENDALE', [-118.246, 34.144]],
 ];
 
-export function WorldMap({ cityId, location, discovered, journey, line, onSelect }: {
+export function WorldMap({ cityId, location, discovered, journey, plan, line, onSelect }: {
   cityId: CityId; location: PlaceId; discovered: PlaceId[]; journey: Journey | null;
-  line: [number, number][] | null; onSelect: (place: PlaceId) => void;
+  plan: TripPlan | null; line: [number, number][] | null; onSelect: (place: PlaceId) => void;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MapInstance | null>(null);
@@ -180,6 +180,7 @@ export function WorldMap({ cityId, location, discovered, journey, line, onSelect
       button.hidden = instance.getZoom() < 10;
       const name = placeName(cityId, id);
       button.setAttribute('aria-label', `Select ${name} on map`);
+      button.title = placeAddress(cityId, id) ?? name;
       const icon = document.createElement('span');
       icon.className = 'pin-square';
       icon.setAttribute('aria-hidden', 'true');
@@ -189,7 +190,7 @@ export function WorldMap({ cityId, location, discovered, journey, line, onSelect
       caption.textContent = name;
       button.append(icon, caption);
       button.addEventListener('click', () => onSelect(id));
-      pins.current.set(id, new maplibregl.Marker({ element: button, anchor: 'bottom' })
+      pins.current.set(id, new maplibregl.Marker({ element: button, anchor: 'center', subpixelPositioning: true })
         .setLngLat(placePosition(cityId, id)).addTo(instance));
     }
   }, [cityId, discovered, hasMap, onSelect]);
@@ -203,29 +204,25 @@ export function WorldMap({ cityId, location, discovered, journey, line, onSelect
     for (const id of ['route-shadow', 'route']) instance.setLayoutProperty(id, 'visibility', line ? 'visible' : 'none');
   }, [line, hasMap]);
 
-  const from = journey?.from;
-  const to = journey?.destination;
-  const method = journey?.method;
   useEffect(() => {
     const instance = map.current;
-    if (!instance || !hasMap || !from || !to || !method) return;
-    const plan = tripPlan(cityId, from, to, method);
+    if (!instance || !hasMap || !plan) return;
     const stops = plan?.legs.filter(leg => leg.mode === 'wait' || leg.phase === 'egress') ?? [];
     const markers = stops.map(leg => {
       const pin = document.createElement('span');
       pin.className = 'transfer-pin';
       pin.title = leg.stop ?? (leg.mode === 'wait' ? 'Boarding point' : 'Drop-off point');
       pin.textContent = leg.mode === 'wait' ? '↑' : '↓';
-      return new maplibregl.Marker({ element: pin }).setLngLat(legStart(cityId, leg)).addTo(instance);
+      return new maplibregl.Marker({ element: pin }).setLngLat(leg.marker ?? leg.path[0]).addTo(instance);
     });
     return () => { markers.forEach(marker => marker.remove()); };
-  }, [cityId, from, to, method, hasMap]);
+  }, [cityId, plan, hasMap]);
 
   useEffect(() => {
     const marker = player.current;
     if (!marker) return;
     marker.setLngLat(position);
-    marker.getElement().dataset.mode = journey && tripPlan(cityId, journey.from, journey.destination, journey.method)
+    marker.getElement().dataset.mode = journey && journeyPlan(cityId, journey)
       ?.legs[journey.leg].mode || 'stationary';
   }, [cityId, position, journey]);
 

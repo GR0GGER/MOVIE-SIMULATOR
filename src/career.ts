@@ -4,7 +4,7 @@ import { devices, roles, type Role } from './career-data.ts';
 export const day = 1440;
 export const years = [1996, 2000] as const;
 export type Year = typeof years[number];
-import { isPlace, transports, tripPlan, type Journey, type PlaceId, type Transport } from './mobility.ts';
+import { isPlace, journeyPlan, transports, tripPlan, type Journey, type PlaceId, type Transport, type TripPlan } from './mobility.ts';
 
 export type Speed = 1 | 2 | 3;
 type ActivityId = 'phone' | 'research' | 'wap' | 'resume' | 'headshot' | 'training' | 'computer' | 'mobile' | 'audition' | 'apply';
@@ -97,7 +97,7 @@ export function applicationBlock(c: Career, role: Role) {
   if (previous && (responseFor(c, previous) !== 'portfolio' || portfolioScore(c) <= previous.score)) return 'Already submitted';
   if (!availableRoles(c).includes(role)) return 'This listing is closed or unavailable';
   if (!requirementMet(c, role)) return `Requires ${role.requirements}`;
-  if (role.channel === 'call' && (c.minute % day < 9 * 60 || c.minute % day >= 17 * 60)) return 'Casting desk hours 9 AM–5 PM';
+  if (role.channel === 'call' && (c.minute % day < 9 * 60 || c.minute % day >= 17 * 60)) return 'Casting desk hours 09:00–17:00';
   if (c.cash < applicationCost(c, role)) return 'Insufficient funds';
   return '';
 }
@@ -171,11 +171,11 @@ export function departureBlock(c: Career) {
   return '';
 }
 
-export function startJourney(c: Career, destination: PlaceId, method: Transport): Career {
+export function startJourney(c: Career, destination: PlaceId, method: Transport, provided?: TripPlan): Career {
   if (c.journey || c.activity || !c.discovered.includes(destination)) return c;
-  const plan = tripPlan(c.city, c.location, destination, method);
+  const plan = provided ?? tripPlan(c.city, c.location, destination, method);
   if (!plan || plan.fare > c.cash) return c;
-  return { ...c, cash: c.cash - plan.fare, speed: 1, journey: { from: c.location, destination, method, leg: 0, elapsed: 0 } };
+  return { ...c, cash: c.cash - plan.fare, speed: 1, journey: { from: c.location, destination, method, leg: 0, elapsed: 0, plan } };
 }
 
 export function checkIn(c: Career): Career {
@@ -236,7 +236,7 @@ export function tick(c: Career): Career {
   }
   if (!next.journey) return next;
   const journey = next.journey;
-  const plan = tripPlan(next.city, journey.from, journey.destination, journey.method)!;
+  const plan = journeyPlan(next.city, journey)!;
   const leg = plan.legs[journey.leg];
   if (journey.elapsed + 1 < leg.seconds) {
     return { ...next, journey: { ...journey, elapsed: journey.elapsed + 1 } };
@@ -267,8 +267,16 @@ function validJourney(c: Career) {
   if (j === null) return true;
   if (!j || !isPlace(j.from) || !isPlace(j.destination) || j.from !== c.location
     || !c.discovered.includes(j.destination) || !transports.includes(j.method)) return false;
-  const plan = tripPlan(c.city, j.from, j.destination, j.method);
-  return !!plan && Number.isInteger(j.leg) && j.leg >= 0 && j.leg < plan.legs.length
+  const plan = journeyPlan(c.city, j);
+  return !!plan && Array.isArray(plan.legs) && plan.legs.length > 0 && plan.legs.length <= 8
+    && Number.isSafeInteger(plan.fare) && plan.fare >= 0
+    && plan.legs.every(leg => !!leg && (transports.includes(leg.mode as Transport) || leg.mode === 'wait')
+      && Number.isSafeInteger(leg.seconds) && leg.seconds > 0 && leg.seconds <= 14400
+      && Array.isArray(leg.path) && leg.path.length > 0 && leg.path.length <= 1002
+      && (leg.marker === undefined || Array.isArray(leg.marker) && leg.marker.length === 2 && leg.marker.every(Number.isFinite))
+      && leg.path.every(point => Array.isArray(point) && point.length === 2
+        && point.every(Number.isFinite) && Math.abs(point[0]) <= 180 && Math.abs(point[1]) <= 90))
+    && plan.seconds === plan.legs.reduce((seconds, leg) => seconds + leg.seconds, 0) && Number.isInteger(j.leg) && j.leg >= 0 && j.leg < plan.legs.length
     && Number.isInteger(j.elapsed) && j.elapsed >= 0 && j.elapsed < plan.legs[j.leg].seconds;
 }
 
@@ -281,10 +289,20 @@ function validActivity(c: Career) {
 export function parseCareer(input: unknown): Career {
   if (!input || typeof input !== 'object') throw new Error('Invalid save file.');
   const source = input as Career & { version: number };
-  const c: Career = (source.version as number) === 3
+  let c: Career = (source.version as number) === 3
     ? { ...source, version: 4, second: 0, speed: 1, journey: null, activity: null,
       discovered: source.location === 'casting' || source.appointment ? ['home', 'casting'] : ['home'] }
     : source;
+  if (c.version === 4 && isCityId(c.city) && c.journey && !c.journey.plan
+    && isPlace(c.journey.from) && isPlace(c.journey.destination) && transports.includes(c.journey.method)) {
+    const j = c.journey;
+    const plan = tripPlan(c.city, j.from, j.destination, j.method);
+    const leg = plan?.legs[j.leg];
+    if (leg && Number.isInteger(j.elapsed) && j.elapsed >= 0)
+      c = { ...c, journey: { ...j, plan: plan!, elapsed: Math.min(j.elapsed, leg.seconds - 1) } };
+    else if (!plan && j.method === 'bus' && j.from === c.location && c.discovered?.includes(j.destination))
+      c = { ...c, journey: null, speed: 1, cash: c.cash + cities[c.city].fare };
+  }
   if (c.version === 4 && isPlace(c.location) && isCityId(c.city) && years.includes(c.year) && Number.isSafeInteger(c.minute) && c.minute >= 0
     && Number.isSafeInteger(c.cash) && c.cash >= 0 && c.portfolio && Number.isSafeInteger(c.portfolio.credits)
     && c.portfolio.credits >= 0

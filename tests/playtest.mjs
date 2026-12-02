@@ -15,7 +15,15 @@ try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  if (process.env.LIVE_STREET_MAP === '1') {
+  if (process.env.LIVE_ROUTING === '1') {
+    await page.goto(file);
+    await page.getByRole('button', { name: /Los Angeles/ }).click();
+    await page.getByRole('button', { name: 'Browser' }).click();
+    await page.getByRole('button', { name: 'Find the public library' }).click();
+    await page.getByRole('button', { name: 'Get online street estimate' }).click();
+    await page.getByRole('link', { name: 'FOSSGIS / OpenStreetMap' }).waitFor({ timeout: 12000 });
+    console.log('Live FOSSGIS walking route displayed in the game.');
+  } else if (process.env.LIVE_STREET_MAP === '1') {
     await page.goto(file);
     await page.getByRole('button', { name: /Los Angeles/ }).click();
     await page.locator('[data-streets=ready]').waitFor({ timeout: 30000 });
@@ -28,6 +36,29 @@ try {
     await page.locator('.map-canvas[data-ready=true]').waitFor();
     await page.getByText('Offline overview · Limited street detail').waitFor();
     await page.getByTestId('game-clock').waitFor();
+    assert.match(await page.getByTestId('game-clock').textContent(), /^\d{2}:\d{2}:\d{2}$/);
+    await page.getByRole('button', { name: 'Browser' }).click();
+    await page.getByRole('button', { name: 'Find the public library' }).click();
+    const library = page.getByRole('button', { name: 'Select Cahuenga Branch Library on map' });
+    await library.waitFor();
+    assert.match(await library.getAttribute('class'), /maplibregl-marker-anchor-center/);
+    await page.getByText('4591 Santa Monica Blvd, Los Angeles', { exact: true }).waitFor();
+    await page.route('https://routing.openstreetmap.de/**', async request => {
+      const walking = request.request().url().includes('routed-foot');
+      await request.fulfill(walking ? {
+        status: 200, json: { code: 'Ok', routes: [{ duration: 600, geometry: {
+          coordinates: [[-118.293949, 34.09815], [-118.29176, 34.09816], [-118.2889504, 34.0910406]],
+        } }] },
+      } : { status: 503 });
+    });
+    await page.getByRole('button', { name: 'Get online street estimate' }).click();
+    await page.getByRole('link', { name: 'FOSSGIS / OpenStreetMap' }).waitFor();
+    await page.getByText('10m 00s · $0.00', { exact: true }).waitFor();
+    await page.getByLabel('Transportation').selectOption('taxi');
+    await page.waitForTimeout(1500);
+    await page.getByRole('button', { name: 'Get online street estimate' }).click();
+    await page.getByText('Street estimate unavailable.', { exact: false }).waitFor();
+    await page.getByRole('button', { name: 'Close trip planner' }).click();
     const before = totalSeconds(await stored(page));
     await page.waitForTimeout(1000);
     const change = totalSeconds(await stored(page)) - before;
@@ -49,6 +80,7 @@ try {
     await page.getByRole('button', { name: 'Find a photographer' }).click();
     await page.getByRole('button', { name: 'Select Portrait studio on map' }).waitFor();
     const planner = page.getByRole('region', { name: 'Trip planner' });
+    await page.getByLabel('Transportation').selectOption('bus');
     await planner.getByText('Sunset / Edgemont', { exact: false }).waitFor();
     await page.getByRole('button', { name: 'Start trip' }).click();
     await planner.getByRole('status').filter({ hasText: 'Walk to the bus stop' }).waitFor();
