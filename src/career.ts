@@ -10,18 +10,19 @@ import { isDestination, isPlace, journeyPlan, journeyPosition, needsStreetRoute,
 import { distanceKm } from './simulation.ts';
 import { canBrowse, isExhausted } from './career-access.ts';
 export { canBrowse, isExhausted } from './career-access.ts';
-import { agencyById, agencyTier, attendAgencyMeeting, hasStaff, jobById, renewStaff,
+import { actingBookCap, bookStudyGain, canReadBorrowedBook, isAtLibrary, makeResumeValue, resumeValue } from './acting-development.ts';
+import { canonicalAgencyId, agencyById, agencyTier, attendAgencyMeeting, hasStaff, jobById, renewStaff,
   type Agency, type RepresentationApplication, type StaffContract } from './representation.ts';
 
 export type Speed = 1 | 2 | 3 | 10;
-type ActivityId = 'phone' | 'research' | 'wap' | 'resume' | 'headshot' | 'training' | 'computer' | 'mobile' | 'audition' | 'apply' | 'rest' | 'eat' | 'sms' | 'internet' | 'showreel' | 'agencyResearch' | 'agencyMeeting' | 'legalReview' | 'fitnessTraining';
+type ActivityId = 'phone' | 'research' | 'wap' | 'resume' | 'headshot' | 'training' | 'computer' | 'mobile' | 'audition' | 'apply' | 'rest' | 'eat' | 'sms' | 'internet' | 'showreel' | 'agencyResearch' | 'agencyMeeting' | 'legalReview' | 'fitnessTraining' | 'readActing' | 'agentScout';
 type Activity = { id: ActivityId; remaining: number; role?: string; bold?: boolean };
 
 export const activities: Record<ActivityId, { label: string; seconds: number; price: number; place?: PlaceId }> = {
   phone: { label: 'Looking up casting offices', seconds: 900, price: 0 },
   research: { label: 'Researching casting listings', seconds: 900, price: 0 },
   wap: { label: 'Reading the casting bulletin', seconds: 1200, price: 0 },
-  resume: { label: 'Writing a résumé', seconds: 1800, price: 0 },
+  resume: { label: 'Writing a résumé', seconds: 1800, price: 0, place: 'copy' },
   headshot: { label: 'Taking headshots', seconds: 5400, price: 5000, place: 'photographer' },
   training: { label: 'Attending acting class', seconds: 7200, price: 3000, place: 'school' },
   computer: { label: 'Buying a computer', seconds: 2700, price: devices.computer.cost, place: 'shop' },
@@ -36,17 +37,20 @@ export const activities: Record<ActivityId, { label: string; seconds: number; pr
   agencyMeeting: { label: 'Attending a representation meeting', seconds: 1800, price: 0, place: 'representation' },
   legalReview: { label: 'Reviewing contract terms with a lawyer', seconds: 2700, price: 6000, place: 'representation' },
   fitnessTraining: { label: 'Training with a personal trainer', seconds: 3600, price: 3500, place: 'school' },
+  readActing: { label: 'Studying an acting book', seconds: 7200, price: 0 },
+  agentScout: { label: 'Agent is scouting opportunities', seconds: 1800, price: 0 },
   apply: { label: 'Submitting application', seconds: 600, price: 0 },
 };
 type Outcome = 'exhausted' | 'callback' | 'credit' | 'missed' | 'unprepared' | 'declined';
-type Application = { role: string; response: number; score: number; submittedByAgent?: boolean };
+type Application = { role: string; response: number; score: number; resumeValue?: number; submittedByAgent?: boolean; agentTier?: number };
 type Invitation = { role: string; when: number; deadline: number; moved: boolean };
 type Appointment = Invitation & { arrived: boolean; late?: boolean };
-type Portfolio = { resume: boolean; headshot: boolean; training: boolean; reel: boolean; credits: number };
+type Portfolio = { resume: boolean; resumeValue?: number; headshot: boolean; training: boolean; reel: boolean; credits: number };
 type Character = { rested: number; hunger: number; fitness: number; weight: number; muscle: number; fat: number; acting: number };
 const starterCharacter: Character = { rested: 90, hunger: 20, fitness: 45, weight: 72, muscle: 29, fat: 14, acting: 5 };
 
 export type Career = {
+  libraryPass: boolean; bookDue: number | null; agentLeadIds: string[]; agentScoutedAt: number | null;
   creditsEarned: { role: string; minute: number }[];
   calendarOrigin: 'current'; lastWake: number; lastWakeSecond: number;
   mappedGroceries: { name: string; coordinates: Coordinates }[]; foodStock: number; rentThrough: number; rentArrears: number; ledger: FinancialEvent[];
@@ -64,7 +68,7 @@ export type Career = {
 
 export function createCareer(city: CityId, year: Year): Career {
   return {
-    version: 4, creditsEarned: [], calendarOrigin: 'current', lastWake: 480, lastWakeSecond: 0, mappedGroceries: [], foodStock: 0,
+    version: 4, libraryPass: false, bookDue: null, agentLeadIds: [], agentScoutedAt: null, creditsEarned: [], calendarOrigin: 'current', lastWake: 480, lastWakeSecond: 0, mappedGroceries: [], foodStock: 0,
     rentThrough: monthKey(gameDate(year, 0)), rentArrears: 0,
     ledger: [{ minute: 0, label: 'Rent prepaid', amount: 0, detail: `Rent $${monthlyRent(city) / 100}` }],
     internet: false, agenciesResearched: false, agentAgreement: null, managerAgreement: null,
@@ -117,14 +121,30 @@ function requirementMet(c: Career, role: Role) {
   }
 }
 
+export function requiredResumeValue(role: Role) {
+  if (role.openCall || role.access === 'invite' || role.channel === 'registration') return 0;
+  if (role.resumeMin !== undefined) return role.resumeMin;
+  if (role.tier) return [0, 10, 30, 48, 67, 85][role.tier];
+  return role.requirements?.toLowerCase().includes('résumé') ? 12 : 5;
+}
+
+export function scoutRoles(c: Career) {
+  if (!c.agent) return [];
+  const profile = c.character.acting + Math.min(c.portfolio.credits, 10) * 5;
+  return availableRoles(c)
+    .filter(role => role.access === 'agent' && profile >= requiredResumeValue(role)
+      && resumeValue(c) >= requiredResumeValue(role) && !applicationBlock(c, role))
+    .sort((a, b) => Number(!!b.historical) - Number(!!a.historical) || requiredResumeValue(b) - requiredResumeValue(a));
+}
+
 function portfolioScore(c: Career) {
-  return Number(c.portfolio.resume) + Number(c.portfolio.headshot) * 2 + Number(c.portfolio.training)
+  return Number(c.portfolio.headshot) * 2 + Number(c.portfolio.training)
     + Number(c.portfolio.reel) + c.portfolio.credits + Number(c.agent);
 }
 
 export function applicationBlock(c: Career, role: Role) {
   const previous = c.applications.find(app => app.role === role.id);
-  if (previous && (responseFor(c, previous) !== 'portfolio' || portfolioScore(c) <= previous.score)) return 'Already submitted';
+  if (previous && (responseFor(c, previous) !== 'portfolio' || portfolioScore(c) + resumeValue(c) <= previous.score + (previous.resumeValue ?? 0))) return 'Already submitted';
   if (!availableRoles(c).includes(role)) return 'This listing is closed or unavailable';
   if (!requirementMet(c, role)) return `Requires ${role.requirements}`;
   if (role.channel === 'call' && !c.phoneOwned) return 'Requires a phone';
@@ -146,7 +166,8 @@ export function apply(c: Career, role: Role): Career {
   const next = changeBalance(c, -cost, 'Casting submission');
   return { ...next, applications: [
     ...c.applications.filter(entry => entry.role !== role.id),
-    { role: role.id, response: c.minute + role.reply * day + (role.reply ? (c.agent ? 30 : 60) : 0), score, submittedByAgent: role.channel === 'agent' && c.agent },
+    { role: role.id, response: c.minute + role.reply * day + (role.reply ? (c.agent ? 30 : 60) : 0), score, resumeValue: resumeValue(c), submittedByAgent: role.channel === 'agent' && c.agent,
+      ...(role.channel === 'agent' && c.agent ? { agentTier: agencyTier(c) } : {}) },
   ] };
 }
 
@@ -155,9 +176,10 @@ export function responseFor(c: Career, application: Application): 'pending' | 'i
   const role = roleById(application.role);
   if (!role) return 'rejected';
   if (role.openCall || role.access === 'invite') return 'invited';
+  if (application.resumeValue !== undefined && application.resumeValue < requiredResumeValue(role)) return 'portfolio';
   const seed = [...application.role].reduce((sum, char) => sum + char.charCodeAt(0), c.city === 'new-york' ? 0 : 13);
   const chance = (seed + Math.floor(application.response / day) * 29) % 100;
-  if (chance < Math.min(87, 52 + application.score * 8)) return 'invited';
+  if (chance < Math.min(87, 52 + application.score * 8 + (application.resumeValue ?? 0) * 0.35)) return 'invited';
   if (chance >= 90) return 'no-response';
   if (application.score < 2 && chance < 76) return 'portfolio';
   return 'rejected';
@@ -257,11 +279,13 @@ export function buyGroceries(c: Career, amount: number): Career {
 export function startActivity(c: Career, id: ActivityId, options: { role?: string; bold?: boolean } = {}): Career {
   if (c.journey || c.activity) return c;
   if (id === 'eat' && c.foodStock < mealStockCost || (id === 'audition' || id === 'agencyMeeting') && isExhausted(c)) return c;
-  if (id === 'headshot' && c.portfolio.headshot || id === 'training' && c.portfolio.training
-    || id === 'resume' && c.portfolio.resume || id === 'computer' && c.computer
+  if (id === 'headshot' && c.portfolio.headshot || id === 'training' && c.character.acting >= 100
+    || id === 'resume' && c.portfolio.resume && resumeValue(c) >= makeResumeValue(c) || id === 'computer' && c.computer
     || id === 'mobile' && (c.mobile || c.year < 2000) || id === 'legalReview' && c.legalBrief) return c;
   const activity = activities[id];
   if (activity.place && c.location !== activity.place) return c;
+  if (id === 'readActing' && (c.character.acting >= actingBookCap || !isAtLibrary(c) && !canReadBorrowedBook(c))
+    || id === 'agentScout' && !c.agent) return c;
   if ((id === 'research' || id === 'agencyResearch') && !canBrowse(c)
     || id === 'internet' && (!c.computer || c.internet) || id === 'showreel' && (c.portfolio.reel || !c.portfolio.training)) return c;
   if (id === 'agencyMeeting' && !c.representation.some(app => app.agency === options.role
@@ -286,9 +310,12 @@ function finishActivity(c: Career, activity: Activity): Career {
   switch (activity.id) {
     case 'phone': return { ...next, phoneBook: true };
     case 'research': case 'wap': return { ...next, researched: true };
-    case 'resume': return { ...next, portfolio: { ...c.portfolio, resume: true } };
+    case 'resume': return { ...next, portfolio: { ...c.portfolio, resume: true, resumeValue: makeResumeValue(c) } };
+    case 'readActing': return c.character.acting >= actingBookCap ? next
+      : { ...next, character: { ...c.character, acting: Math.min(actingBookCap, c.character.acting + bookStudyGain) } };
+    case 'agentScout': return { ...next, agentLeadIds: scoutRoles(next).map(role => role.id), agentScoutedAt: c.minute };
     case 'headshot': return { ...next, portfolio: { ...c.portfolio, headshot: true } };
-    case 'training': return { ...next, character: { ...c.character, acting: Math.min(100, c.character.acting + 8) }, portfolio: { ...c.portfolio, training: true } };
+    case 'training': return { ...next, character: { ...c.character, acting: Math.min(100, c.character.acting + (c.portfolio.training ? 4 : 8)) }, portfolio: { ...c.portfolio, training: true } };
     case 'computer': return { ...next, computer: true };
     case 'mobile': return { ...next, phoneOwned: true, mobile: true };
     case 'rest': return { ...next, character: { ...c.character, rested: 100 }, lastWake: c.minute, lastWakeSecond: c.second };
@@ -359,7 +386,7 @@ export function readForRole(c: Career, bold: boolean): Career {
   const basePay = earnsCredit ? role?.pay ?? 12500 : 0;
   const application = c.applications.find(app => app.role === appointment.role);
   const represented = c.agent && (application?.submittedByAgent ?? role?.channel === 'agent');
-  const negotiated = Math.round(basePay * ((represented ? (2 + 2 * agencyTier(c)) : 0) + (c.legalBrief ? 3 : 0)) / 100);
+  const negotiated = Math.round(basePay * ((represented ? (2 + 2 * (application?.agentTier ?? agencyTier(c))) : 0) + (c.legalBrief ? 3 : 0)) / 100);
   const gross = basePay + negotiated;
   const agent = represented ? Math.round(gross * 0.1) : 0;
   const manager = c.manager ? Math.round(gross * (agencyById(c.managerAgreement ?? '')?.commission ?? 12) / 100) : 0;
@@ -405,11 +432,26 @@ export function parseCareer(input: unknown): Career {
     ? { ...source, version: 4, second: 0, speed: 1, journey: null, activity: null,
       discovered: source.location === 'casting' || source.appointment ? ['home', 'casting'] : ['home'] }
     : source;
-  if (c.version === 4) c = { ...c, character: c.character ?? { ...starterCharacter },
+  if (c.version === 4) c = { ...c, libraryPass: c.libraryPass ?? false, bookDue: c.bookDue ?? null,
+    agentLeadIds: c.agentLeadIds ?? [], agentScoutedAt: c.agentScoutedAt ?? null, character: c.character ?? { ...starterCharacter },
     creditsEarned: c.creditsEarned ?? [], lastWakeSecond: c.lastWakeSecond ?? 0,
     mappedGroceries: c.mappedGroceries ?? [], phoneOwned: c.phoneOwned ?? true, smsAt: c.smsAt ?? null, internet: c.internet ?? Boolean(c.computer),
     agenciesResearched: c.agenciesResearched ?? false, agentAgreement: c.agentAgreement ?? null,
     managerAgreement: c.managerAgreement ?? null, representation: c.representation ?? [], staff: c.staff ?? [], lastPay: c.lastPay ?? null, legalBrief: c.legalBrief ?? false };
+  if (c.version === 4 && c.portfolio?.resume && c.portfolio.resumeValue === undefined && c.character)
+    c = { ...c, portfolio: { ...c.portfolio, resumeValue: makeResumeValue(c) } };
+  if (c.version === 4 && c.agentAgreement && canonicalAgencyId(c.agentAgreement) !== c.agentAgreement)
+    c = { ...c, agentAgreement: agencyById(c.agentAgreement)?.id ?? null };
+  if (c.version === 4 && Array.isArray(c.representation) && c.representation.some(app => app && canonicalAgencyId(app.agency) !== app.agency)) {
+    const records = new Map<string, RepresentationApplication>();
+    for (const app of c.representation) {
+      if (!app) throw new Error('Invalid representation record.');
+      const id = agencyById(app.agency)?.id ?? app.agency;
+      const prev = records.get(id);
+      if (!prev || prev.meeting !== 'signed' && (app.meeting === 'signed' || app.reply >= prev.reply)) records.set(id, { ...app, agency: id });
+    }
+    c = { ...c, representation: [...records.values()] };
+  }
   if (c.version === 4 && c.calendarOrigin !== 'current' && isCityId(c.city) && years.includes(c.year) && Number.isSafeInteger(c.minute)
     && Array.isArray(c.discovered) && Array.isArray(c.applications) && c.applications.every(Boolean)
     && Array.isArray(c.representation) && c.representation.every(Boolean) && Array.isArray(c.staff) && c.staff.every(Boolean)) {
@@ -450,6 +492,9 @@ export function parseCareer(input: unknown): Career {
     && Array.isArray(c.ledger) && c.ledger.every(entry => entry && Number.isSafeInteger(entry.minute)
       && Number.isSafeInteger(entry.amount) && typeof entry.label === 'string'
       && (entry.detail === undefined || typeof entry.detail === 'string'))
+    && typeof c.libraryPass === 'boolean' && (c.bookDue === null || Number.isSafeInteger(c.bookDue))
+    && (c.agentScoutedAt === null || Number.isSafeInteger(c.agentScoutedAt))
+    && Array.isArray(c.agentLeadIds) && c.agentLeadIds.every(id => typeof id === 'string' && roleById(id)?.access === 'agent')
     && typeof c.legalBrief === 'boolean' && typeof c.internet === 'boolean' && typeof c.agenciesResearched === 'boolean'
     && (c.agentAgreement === null || agencyById(c.agentAgreement)?.kind === 'agent')
     && (c.managerAgreement === null || agencyById(c.managerAgreement)?.kind === 'manager')
@@ -462,11 +507,14 @@ export function parseCareer(input: unknown): Career {
     && typeof c.phoneOwned === 'boolean' && (c.smsAt === null || Number.isSafeInteger(c.smsAt)) && isCityId(c.city) && years.includes(c.year) && Number.isSafeInteger(c.minute) && c.minute >= 0
     && Number.isSafeInteger(c.cash) && c.cash >= 0 && c.portfolio && Number.isSafeInteger(c.portfolio.credits)
     && c.portfolio.credits >= 0
+    && (c.portfolio.resumeValue === undefined || Number.isInteger(c.portfolio.resumeValue) && c.portfolio.resumeValue >= 0 && c.portfolio.resumeValue <= 100)
     && [c.computer, c.mobile, c.researched, c.phoneBook, c.agent, c.manager, c.portfolio.resume, c.portfolio.headshot,
       c.portfolio.training, c.portfolio.reel].every(value => typeof value === 'boolean')
     && Array.isArray(c.declined) && c.declined.every(id => typeof id === 'string' && roleById(id))
     && Array.isArray(c.applications) && c.applications.every(a => a && !!roleById(a.role)
-      && Number.isSafeInteger(a.response) && Number.isSafeInteger(a.score))
+      && Number.isSafeInteger(a.response) && Number.isSafeInteger(a.score)
+      && (a.resumeValue === undefined || Number.isInteger(a.resumeValue) && a.resumeValue >= 0 && a.resumeValue <= 100)
+      && (a.agentTier === undefined || Number.isInteger(a.agentTier) && a.agentTier >= 1 && a.agentTier <= 5))
     && (c.appointment === null || c.appointment && !!roleById(c.appointment.role)
       && Number.isSafeInteger(c.appointment.when) && Number.isSafeInteger(c.appointment.deadline)
       && typeof c.appointment.moved === 'boolean' && typeof c.appointment.arrived === 'boolean'

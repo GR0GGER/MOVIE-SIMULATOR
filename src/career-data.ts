@@ -22,7 +22,7 @@ type Access = 'public' | 'agent' | 'invite';
 export type Role = {
   id: string; company: typeof companies[number]['id']; production: string; role: string;
   channel: Channel; access: Access; opens: number; closes: number; reply: number;
-  tier?: number; pay?: number;
+  tier?: number; pay?: number; resumeMin?: number;
   historical?: { imdb: string; release: string; castingLead: [number, number] };
   city?: CityId; openCall?: boolean; requirements?: string; source?: string;
 };
@@ -47,6 +47,13 @@ export const roles: readonly Role[] = [
   { id: 'studio-tv', tier: 3, pay: 65000, company: 'paramount', production: 'City Line', role: 'Television · Guest role', channel: 'agent', access: 'agent', opens: 7, closes: 180, reply: 3, requirements: 'Two professional credits' },
   { id: 'studio-prestige', tier: 4, pay: 120000, company: 'warner', production: 'The Last Crossing', role: 'Studio feature · Supporting role', channel: 'agent', access: 'agent', opens: 14, closes: 180, reply: 3, requirements: 'Two professional credits' },
   { id: 'elite-exclusive', tier: 5, pay: 220000, company: 'universal', production: 'Westbound', role: 'Exclusive feature · Supporting role', channel: 'agent', access: 'agent', opens: 21, closes: 180, reply: 4, requirements: 'Two professional credits' },
+  { id: 'bring-it-on-agent', company: 'universal', production: 'Bring It On', role: 'Background performer · Competition audience', channel: 'agent', access: 'agent', tier: 1, resumeMin: 10, opens: 0, closes: 0, reply: 2, city: 'los-angeles', historical: { imdb: 'tt0204946', release: '2000-08-25', castingLead: [245, 165] } },
+  { id: 'coyote-ugly-agent', company: 'disney', production: 'Coyote Ugly', role: 'Background performer · Street scene', channel: 'agent', access: 'agent', tier: 1, resumeMin: 10, opens: 0, closes: 0, reply: 2, city: 'new-york', historical: { imdb: 'tt0200550', release: '2000-08-04', castingLead: [245, 180] } },
+  { id: 'autumn-new-york-agent', company: 'mgm', production: 'Autumn in New York', role: 'Small speaking role', channel: 'agent', access: 'agent', tier: 2, resumeMin: 30, opens: 0, closes: 0, reply: 3, city: 'new-york', historical: { imdb: 'tt0174480', release: '2000-08-11', castingLead: [255, 190] } },
+  { id: 'what-women-want-agent', company: 'paramount', production: 'What Women Want', role: 'Day player · Office scene', channel: 'agent', access: 'agent', tier: 2, resumeMin: 32, opens: 0, closes: 0, reply: 2, city: 'los-angeles', historical: { imdb: 'tt0207201', release: '2000-12-15', castingLead: [320, 240] } },
+  { id: 'legally-blonde-agent', company: 'mgm', production: 'Legally Blonde', role: 'Supporting role · Campus scene', channel: 'agent', access: 'agent', tier: 3, resumeMin: 54, opens: 0, closes: 0, reply: 3, city: 'los-angeles', historical: { imdb: 'tt0250494', release: '2001-07-13', castingLead: [320, 235] } },
+  { id: 'zoolander-agent', company: 'paramount', production: 'Zoolander', role: 'Featured role · Fashion event', channel: 'agent', access: 'agent', tier: 4, resumeMin: 73, opens: 0, closes: 0, reply: 3, city: 'new-york', historical: { imdb: 'tt0196229', release: '2001-09-28', castingLead: [430, 325] } },
+  { id: 'oceans-eleven-agent', company: 'warner', production: "Ocean’s Eleven", role: 'Exclusive supporting-role audition', channel: 'agent', access: 'agent', tier: 5, resumeMin: 88, opens: 0, closes: 0, reply: 4, city: 'los-angeles', historical: { imdb: 'tt0240772', release: '2001-12-07', castingLead: [475, 330] } },
   { id: 'indie-direct', company: 'indie', production: 'Over the Water', role: 'Direct casting offer', channel: 'call', access: 'invite', opens: 8, closes: 180, reply: 0, requirements: 'Established reputation' },
 ];
 

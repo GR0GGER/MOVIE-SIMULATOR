@@ -236,3 +236,9 @@ button:disabled { opacity: .53; cursor: default; }
   .calendar-day { min-height: 52px; padding: 4px; font-size: 12px; }
   .calendar-day span { font-size: 9px; }
 }
+.agent-identity { display: flex; align-items: center; gap: 10px; }
+.agent-identity h3 { margin: 0 0 4px; }
+.agent-portrait { display: block; flex: 0 0 52px; width: 52px; height: 60px; object-fit: cover; object-position: center 32%; border-radius: 6px; border: 1px solid #536251; }
+.agent-initials { display: grid; place-items: center; color: #bfd9b2; background: #2c382a; font-weight: 700; }
+.location-service { margin: 22px 0 0; padding-top: 12px; border-top: 1px solid var(--border); }
+.location-service h3 { margin: 0; }

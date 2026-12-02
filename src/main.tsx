@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowDownToLine, ArrowRight, ArrowUpFromLine, CalendarDays, Clapperboard, Clock3, MapPin, Wallet } from 'lucide-react';
+import { AgentPortrait } from './AgentPortrait.tsx';
+import { actingBookCap, bookStudyGain, buyLibraryPass, canReadBorrowedBook, checkOutActingBook,
+  isAtLibrary, libraryPassPrice, makeResumeValue, resumeValue } from './acting-development.ts';
 import { CalendarView } from './CalendarView.tsx';
 import { ManagerDialogue } from './ManagerDialogue.tsx';
 import { monthlyRent, payOverdueRent } from './game-calendar.ts';
 import { RepresentationPanel } from './RepresentationPanel.tsx';
-import { agencyById, hasStaff } from './representation.ts';
+import { agencyById, canSignAgency, hasStaff } from './representation.ts';
 import { CharacterOverview } from './CharacterOverview.tsx';
 import { WorldMap } from './WorldMap.tsx';
 import { cities, type CityId } from './cities.ts';
@@ -13,7 +16,7 @@ import { channels, companies, devices, type Role } from './career-data.ts';
 import {
   activities, applicationBlock, applicationCost, applicationPlace, availableRoles, buyGroceries, canBrowse, castingDates, checkIn,
   confirm, createCareer, dated, day, decline, departureBlock, discover, getInvitation, groceryAt, parseCareer, recordGrocery,
-  responseFor, roleById, startActivity, startJourney, tick, travelPlanFor, isExhausted, mealStockCost,
+  responseFor, roleById, requiredResumeValue, startActivity, startJourney, tick, travelPlanFor, isExhausted, mealStockCost,
   type Career, type Speed,
 } from './career.ts';
 import { clock, money, distanceKm } from './simulation.ts';
@@ -177,16 +180,21 @@ function Game() {
   const grocery = career && groceryAt(career);
   const targetGrocery = Array.isArray(target) ? career?.mappedGroceries.find(store =>
     store.coordinates[0] === target[0] && store.coordinates[1] === target[1])?.name : undefined;
+  const signedAgent = career?.agentAgreement ? agencyById(career.agentAgreement) : undefined;
+  const currentRoles = career ? availableRoles(career) : [];
+  const agentLeads = career ? career.agentLeadIds
+    .map(id => currentRoles.find(role => role.id === id))
+    .filter((role): role is Role => !!role) : [];
   const browserAvailable = !!career && canBrowse(career);
   const showingBrowser = browserAvailable && career?.location === browserAt;
   useEffect(() => {
     if (!browserAvailable) setBrowserAt(null);
   }, [browserAvailable]);
-  const matchingRoles = career ? availableRoles(career).filter(role => {
+  const matchingRoles = currentRoles.filter(role => {
     const organization = companies.find(item => item.id === role.company);
-    return (!company || company === role.company)
+    return role.access !== 'agent' && (!company || company === role.company)
       && `${role.production} ${role.role} ${organization?.name}`.toLowerCase().includes(query.trim().toLowerCase());
-  }) : [];
+  });
 
   function listing(c: Career, role: Role) {
     const blocked = applicationBlock(c, role);
@@ -197,6 +205,7 @@ function Game() {
     return <article className="listing" key={role.id}>
       <strong>{role.production}</strong><small>{role.role} · {role.openCall ? 'Open casting' : role.access === 'agent' ? 'Agent exclusive' : role.access === 'invite' ? 'Direct offer' : 'Application'}</small>
       {role.historical && <small><a target="_blank" rel="noreferrer" href={`https://www.imdb.com/title/${role.historical.imdb}/releaseinfo/`}>IMDb release</a> {role.historical.release}<br />Estimated casting · {castingDates(role, c.year)}</small>}
+      {requiredResumeValue(role) > 0 && <small>Playtest · Résumé minimum {requiredResumeValue(role)} / 100</small>}
       {blocked && <small>{blocked}</small>}
       <button className="secondary full" disabled={busy || needsTrip && !knownSite || !!blocked && !needsTrip}
         onClick={() => needsTrip && site ? selectPlace(site) : doWork('apply', site, role.id)}>
@@ -282,7 +291,7 @@ function Game() {
               <div className="location-options">
                 {typeof career.location !== 'string' && <button className="secondary" disabled={busy} onClick={() => selectPlace('home')}>Plan trip home</button>}
                 {career.location === 'home' && <>
-                  {!career.portfolio.resume && <button className="secondary" disabled={busy} onClick={() => doWork('resume')}>Write a résumé</button>}
+
                   <button className="secondary" disabled={busy} onClick={() => doWork('rest')}>Sleep</button>
                   <button className="secondary" disabled={busy || career.foodStock < mealStockCost} onClick={() => doWork('eat')}>
                     Eat a meal · {money(mealStockCost)} from food stock</button>
@@ -303,8 +312,8 @@ function Game() {
                 </form>}
                 {career.location === 'photographer' && <button className="secondary" disabled={busy || career.portfolio.headshot || career.cash < 5000} onClick={() => doWork('headshot')}>
                   {career.portfolio.headshot ? 'Headshots ready' : 'Take headshots · $50'}</button>}
-                {career.location === 'school' && <><button className="secondary" disabled={busy || career.portfolio.training || career.cash < 3000} onClick={() => doWork('training')}>
-                  {career.portfolio.training ? 'Acting class completed' : 'Attend an acting class · $30'}</button>
+                {career.location === 'school' && <><button className="secondary" disabled={busy || career.character.acting >= 100 || career.cash < 3000} onClick={() => doWork('training')}>
+                  {career.portfolio.training ? 'Attend an advanced acting class · $30' : 'Attend an acting class · $30'}</button>
                   <button className="secondary" disabled={busy || career.portfolio.reel || !career.portfolio.training} onClick={() => doWork('showreel')}>Record a scene for your showreel</button>
                   <button className="secondary" disabled={busy || career.cash < 3500 || career.character.fitness >= 100}
                     onClick={() => doWork('fitnessTraining')}>Hire a personal trainer · $35</button>
@@ -324,7 +333,7 @@ function Game() {
                 onClick={() => doWork('legalReview')}>{career.legalBrief ? 'Contract terms reviewed' : 'Consult an entertainment lawyer · $60'}</button>}
               {career.location === 'representation' && career.representation.filter(record =>
                 record.decision === 'invited' && record.meeting === 'pending' && career.minute >= record.reply
-                && (agencyById(record.agency)?.kind === 'agent' ? !career.agent : !career.manager)).map(record =>
+                && !!agencyById(record.agency) && canSignAgency(career, agencyById(record.agency)!)).map(record =>
                 <button className="secondary" key={record.agency} disabled={busy || isExhausted(career)} onClick={() => doWork('agencyMeeting', 'representation', record.agency)}>
                   Meet {agencyById(record.agency)?.name}</button>)}
               {career.location === 'home' && <p className="action-note">Food stock {money(career.foodStock)} · Rent {money(monthlyRent(career.city))} per month</p>}
@@ -332,6 +341,30 @@ function Game() {
               {isExhausted(career) && (career.location === 'casting' || career.location === 'representation') &&
                 <p className="fatigue-alert">Too tired for a professional meeting. Sleep before attending.</p>}
               {career.location === 'representation' && career.manager && <button className="secondary" onClick={() => setManagerOpen(true)}>Talk to your manager</button>}
+              {isAtLibrary(career) && <section className="location-service" aria-label="Acting books">
+                <h3>Acting books</h3>
+                <p className="action-note">Each two-hour study session adds {bookStudyGain} Acting, up to {actingBookCap}.</p>
+                <div className="location-options">
+                  <button className="secondary" disabled={busy || career.character.acting >= actingBookCap}
+                    onClick={() => doWork('readActing')}>Read at the library · Free</button>
+                  {!career.libraryPass ? <button className="secondary" disabled={busy || career.cash < libraryPassPrice}
+                    onClick={() => update(buyLibraryPass)}>Buy a library pass · {money(libraryPassPrice)}</button>
+                    : <button className="secondary" disabled={busy || canReadBorrowedBook(career)}
+                      onClick={() => update(checkOutActingBook)}>Check out an acting book · 14 days</button>}
+                </div>
+              </section>}
+              {canReadBorrowedBook(career) && !isAtLibrary(career) && <section className="location-service">
+                <h3>Borrowed acting book</h3>
+                <p className="action-note">Due {dated(career.year, career.bookDue!)}</p>
+                <button className="secondary" disabled={busy || career.character.acting >= actingBookCap}
+                  onClick={() => doWork('readActing')}>Read borrowed acting book</button>
+              </section>}
+              {career.location === 'copy' && <section className="location-service" aria-label="Résumé desk">
+                <h3>Résumé desk</h3>
+                <p className="action-note">Playtest · {career.portfolio.resume ? `Current ${resumeValue(career)} / 100 · ` : ''}If written now ${makeResumeValue(career)} / 100</p>
+                <button className="secondary" disabled={busy || career.portfolio.resume && resumeValue(career) >= makeResumeValue(career)}
+                  onClick={() => doWork('resume')}>{career.portfolio.resume ? 'Update résumé' : 'Write a résumé'}</button>
+              </section>}
               {career.location === 'post' && (() => {
                 const roles = availableRoles(career).filter(role => applicationPlace(career, role) === 'post');
                 return roles.length ? roles.map(role => listing(career, role)) : <p className="action-note">No applications to submit here yet.</p>;
@@ -407,6 +440,7 @@ function Game() {
                     ['Résumé', career.portfolio.resume], ['Professional headshots', career.portfolio.headshot],
                     ['Acting training', career.portfolio.training], ['Showreel', career.portfolio.reel],
                   ] as const).map(([label, earned]) => <div key={label}><dt>{label}</dt><dd>{earned ? 'Completed' : 'Pending'}</dd></div>)}
+                  {career.portfolio.resume && <div><dt>Résumé value · Playtest</dt><dd>{resumeValue(career)} / 100</dd></div>}
                   <div><dt>Screen and stage credits</dt><dd>{career.portfolio.credits}</dd></div>
                 </dl>
                 {career.creditsEarned.length > 0 && <ul className="credit-list">{career.creditsEarned.map((credit, index) =>
@@ -416,8 +450,17 @@ function Game() {
                 <CalendarView career={career} />
                 <h3>Appointments and invitations</h3>
                 {!appointment && <p className="action-note">No scheduled appointments.</p>}
-                {career.agent && <section aria-label="Agent leads"><h3>Agent leads</h3>
-                  {availableRoles(career).filter(role => role.access === 'agent').map(role => listing(career, role))}
+                {career.agent && <section aria-label="Agent leads">
+                  <div className="agent-identity">{signedAgent && <AgentPortrait agency={signedAgent} />}
+                    <div><h3>Agent leads</h3><span>{signedAgent?.name ?? 'Your agent'}</span></div></div>
+                  <p className="action-note">Your agent matches the IMDb-linked film catalog against your profile and casting windows. Auditions use simulated casting briefs.{' '}
+                    <a href="https://www.imdb.com/search/title/" target="_blank" rel="noreferrer">Browse IMDb titles</a></p>
+                  <button className="secondary" disabled={busy} onClick={() => doWork('agentScout')}>Ask agent to scout roles</button>
+                  {career.activity?.id === 'agentScout' && <p className="action-note" role="status">Scouting · {duration(career.activity.remaining)} left</p>}
+                  {career.agentScoutedAt !== null && <p className="action-note">
+                    Last searched {dated(career.year, career.agentScoutedAt)}{agentLeads.length === 0 && ' · No matching open roles'}
+                  </p>}
+                  {agentLeads.map(role => listing(career, role))}
                 </section>}
                 {career.outcome && <p className="arrived" role="status">{outcomes[career.outcome]}</p>}
                 {appointment && <article className="listing">

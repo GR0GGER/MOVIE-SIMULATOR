@@ -3,15 +3,30 @@ import { canBrowse, isExhausted } from './career-access.ts';
 import type { Career } from './career.ts';
 
 export const agencies = [
-  { id: 'local', name: 'Neighborhood Talent', tier: 1, founded: 1990, kind: 'agent', commission: 10, threshold: 26, opportunities: 'Commercials and small productions' },
-  { id: 'gersh', name: 'Gersh', tier: 2, founded: 1949, kind: 'agent', commission: 10, threshold: 45, opportunities: 'Independent films and supporting roles' },
-  { id: 'uta', name: 'UTA', tier: 3, founded: 1991, kind: 'agent', commission: 10, threshold: 65, opportunities: 'Major productions and television' },
-  { id: 'icm', name: 'International Creative Management', tier: 3, founded: 1975, kind: 'agent', commission: 10, threshold: 64, opportunities: 'Major productions and television' },
-  { id: 'wma', name: 'William Morris Agency', tier: 4, founded: 1898, kind: 'agent', commission: 10, threshold: 80, opportunities: 'Blockbusters and prestige productions' },
-  { id: 'endeavor', name: 'Endeavor', tier: 4, founded: 1995, kind: 'agent', commission: 10, threshold: 78, opportunities: 'Blockbusters and prestige productions' },
-  { id: 'caa', name: 'CAA', tier: 5, founded: 1975, kind: 'agent', commission: 10, threshold: 95, opportunities: 'Exclusive casting and major contracts' },
+  { id: 'local', name: 'Ethan Miller', tier: 1, founded: 1990, kind: 'agent', commission: 10, threshold: 26, requiredActing: 10,
+    age: 24, origin: 'Portland, USA', skills: 'Photography, video editing, social media',
+    description: 'A recently qualified, enthusiastic junior agent with independent studio and commercial casting connections. Still gaining experience in negotiations.',
+    opportunities: 'Independent studios and commercial casting' },
+  { id: 'gersh', name: 'Sofia Ramirez', tier: 2, founded: 1990, kind: 'agent', commission: 10, threshold: 45, requiredActing: 30,
+    age: 31, origin: 'San Diego, USA', skills: 'Spanish, networking, marketing',
+    description: 'An ambitious agent with TV network and smaller Hollywood production connections, particularly effective with emerging actors.',
+    opportunities: 'Television and emerging Hollywood productions' },
+  { id: 'uta', name: 'Oliver Bennett', tier: 3, founded: 1990, kind: 'agent', commission: 10, threshold: 65, requiredActing: 48,
+    age: 39, origin: 'London, UK', skills: 'Screenplay analysis, finance, public speaking',
+    description: 'An established agent with international connections, leading-role negotiation experience, and close relationships with casting directors.',
+    opportunities: 'Leading roles and international productions' },
+  { id: 'wma', name: 'Camille Laurent', tier: 4, founded: 1990, kind: 'agent', commission: 10, threshold: 80, requiredActing: 67,
+    age: 46, origin: 'Paris, France', skills: 'French, Italian, luxury brand partnerships, business strategy',
+    description: 'A prestigious international agent for blockbusters and exclusive opportunities who accepts clients with proven commercial potential.',
+    opportunities: 'Blockbusters and multimillion-dollar contracts' },
+  { id: 'caa', name: 'Alexander Whitmore', tier: 5, founded: 1990, kind: 'agent', commission: 10, threshold: 95, requiredActing: 85,
+    age: 58, origin: 'Beverly Hills, USA', skills: 'Entertainment financing, executive producing, strategic investments, diplomacy',
+    description: 'An industry heavyweight connected to studio executives and award-winning directors who represents a select roster of internationally recognized stars.',
+    opportunities: 'Exclusive Hollywood productions and major contracts' },
   { id: 'manager', name: 'Independent Career Management', tier: 2, founded: 1990, kind: 'manager', commission: 12, threshold: 38, opportunities: 'Portfolio advice and career planning' },
 ] as const;
+
+export const canonicalAgencyId = (id: string) => id === 'icm' ? 'uta' : id === 'endeavor' ? 'wma' : id;
 
 export const tierExpectations = [
   'A basic portfolio and potential', 'Training, talent or early credits', 'Professional credits and momentum',
@@ -20,14 +35,20 @@ export const tierExpectations = [
 export const tierNames = ['Small local', 'Boutique', 'Established', 'Major', 'Elite'];
 export type Agency = typeof agencies[number];
 export type RepresentationApplication = { agency: Agency['id']; reply: number; decision: 'invited' | 'rejected'; meeting: 'pending' | 'offered' | 'rejected' | 'signed' | 'declined' };
-export const agencyById = (id: string) => agencies.find(agency => agency.id === id);
+export const agencyById = (id: string) => agencies.find(agency => agency.id === canonicalAgencyId(id));
 
 export const agencyTier = (c: Career) => c.agentAgreement ? agencyById(c.agentAgreement)?.tier ?? 0 : c.agent ? 3 : 0;
+
+export function canSignAgency(c: Career, agency: Agency) {
+  return agency.kind === 'manager' ? !c.manager
+    : c.character.acting >= agency.requiredActing && agencyTier(c) < agency.tier;
+}
 
 export function representationBlock(c: Career, agency: Agency) {
   if (agency.founded > c.year) return 'Agency unavailable in this year';
   if (!c.agenciesResearched) return 'Research agencies on a connected computer';
-  if (agency.kind === 'agent' ? c.agent : c.manager) return 'You already have representation of this type';
+  if (agency.kind === 'agent' && c.character.acting < agency.requiredActing) return `Requires Acting ${agency.requiredActing}`;
+  if (!canSignAgency(c, agency)) return 'You already have representation at this tier or higher';
   if (c.representation.some(app => app.agency === agency.id && (app.meeting === 'pending' && (app.decision === 'invited' || c.minute < app.reply) || app.meeting === 'offered')))
     return 'Application in progress';
   if (c.representation.some(app => app.agency === agency.id && c.minute < app.reply + 7 * 1440)) return 'You can reapply next week';
@@ -61,10 +82,10 @@ export function attendAgencyMeeting(c: Career, agency: Agency): Career {
 
 export function respondToOffer(c: Career, agency: Agency, accept: boolean): Career {
   const app = c.representation.find(record => record.agency === agency.id && record.meeting === 'offered');
-  if (!app || c.journey || c.activity || accept && (agency.kind === 'agent' ? c.agent : c.manager)) return c;
+  if (!app || c.journey || c.activity || accept && !canSignAgency(c, agency)) return c;
   return {
     ...c, representation: c.representation.map(record => record === app ? { ...record, meeting: accept ? 'signed' : 'declined' } : record),
-    ...(accept ? agency.kind === 'agent' ? { agent: true, agentAgreement: agency.id } : { manager: true, managerAgreement: agency.id } : {}),
+    ...(accept ? agency.kind === 'agent' ? { agent: true, agentAgreement: agency.id, agentLeadIds: [], agentScoutedAt: null } : { manager: true, managerAgreement: agency.id } : {}),
   };
 }
 

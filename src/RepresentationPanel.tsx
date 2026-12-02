@@ -1,5 +1,6 @@
+import { AgentPortrait } from './AgentPortrait.tsx';
 import { canBrowse, dated, type Career } from './career.ts';
-import { agencies, agencyById, applyForRepresentation, representationBlock,
+import { agencies, agencyById, applyForRepresentation, canSignAgency, representationBlock,
   respondToOffer, tierExpectations, tierNames } from './representation.ts';
 import { money } from './simulation.ts';
 
@@ -24,10 +25,18 @@ export function RepresentationPanel({ career, busy, onUpdate, onVisitOffice }: P
       const waiting = !!record && career.minute < record.reply;
       const invited = !!record && record.decision === 'invited' && record.meeting === 'pending' && !waiting;
       const offered = record?.meeting === 'offered';
-      const hasRepresentative = agency.kind === 'agent' ? career.agent : career.manager;
+      const hasRepresentative = agency.kind === 'agent'
+        ? career.agent && !canSignAgency(career, agency) : career.manager;
       const reason = representationBlock(career, agency);
       return <article className="listing agency-card" key={agency.id}>
-        <strong>{agency.name}</strong>
+        <div className="agent-identity">
+          <AgentPortrait agency={agency} />
+          <div><strong>{agency.name}</strong>{agency.kind === 'agent' && <small>{agency.age} · {agency.origin}</small>}</div>
+        </div>
+        {agency.kind === 'agent' && <>
+          <small>{agency.description}</small><small>Skills · {agency.skills}</small>
+          <small>Unlocks at Acting {agency.requiredActing}</small>
+        </>}
         <small>{agency.kind === 'agent' ? `${tierNames[agency.tier - 1]} agency` : 'Personal management'} · {agency.commission}% commission</small>
         <small>{agency.opportunities}</small>
         <small>{agency.kind === 'agent' ? tierExpectations[agency.tier - 1] : 'Career direction and growth potential'}</small>
@@ -36,7 +45,7 @@ export function RepresentationPanel({ career, busy, onUpdate, onVisitOffice }: P
           : invited ? 'Invited to an introductory meeting' : 'Application declined'}</p>}
         {invited && !hasRepresentative && <button className="secondary full" disabled={busy} onClick={onVisitOffice}>Find meeting location</button>}
         {offered && <>
-          <button className="primary full" disabled={busy || hasRepresentative} onClick={() => onUpdate(c => respondToOffer(c, agency, true))}>Sign agreement</button>
+          <button className="primary full" disabled={busy || hasRepresentative} onClick={() => onUpdate(c => respondToOffer(c, agency, true))}>{agency.kind === 'agent' && career.agent ? 'Switch agent and sign' : 'Sign agreement'}</button>
           <button className="text-button" disabled={busy} onClick={() => onUpdate(c => respondToOffer(c, agency, false))}>Decline offer</button>
         </>}
         {!waiting && !invited && !offered && !hasRepresentative && <>

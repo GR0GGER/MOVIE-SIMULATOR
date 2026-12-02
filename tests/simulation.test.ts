@@ -308,3 +308,74 @@ test('a mapped grocery can be used after reaching its coordinates', async () => 
   const arrived = parseCareer({ ...known, location: [...coordinates] });
   assert.equal(buyGroceries(arrived, 500).foodStock, 500);
 });
+
+test('acting books require a library or active loan, and cannot train Acting beyond 25', async () => {
+  const { buyLibraryPass, checkOutActingBook, libraryPassPrice } = await import('../src/acting-development.ts');
+  const base = createCareer('los-angeles', 2000);
+  assert.strictEqual(startActivity(base, 'readActing'), base);
+  const library = { ...base, location: 'central-library' as const, character: { ...base.character, acting: 24.75 } };
+  const study = startActivity(library, 'readActing');
+  const capped = elapse(study, study.activity!.remaining);
+  assert.equal(capped.character.acting, 25);
+  assert.equal(capped.cash, base.cash);
+  assert.strictEqual(startActivity(capped, 'readActing'), capped);
+  assert.strictEqual(checkOutActingBook(library), library);
+  const passed = buyLibraryPass({ ...library, character: base.character });
+  assert.equal(passed.cash, base.cash - libraryPassPrice);
+  const loan = checkOutActingBook(passed);
+  const atHome = { ...loan, location: 'home' as const };
+  assert.ok(startActivity(atHome, 'readActing').activity);
+  const expired = { ...atHome, minute: atHome.bookDue! };
+  assert.strictEqual(startActivity(expired, 'readActing'), expired);
+});
+
+test('the café résumé snapshots Acting and credits and a low score fails a casting review', async () => {
+  const { makeResumeValue, resumeValue } = await import('../src/acting-development.ts');
+  const c = createCareer('los-angeles', 2000);
+  assert.strictEqual(startActivity(c, 'resume'), c);
+  const cafe = { ...c, location: 'copy' as const, character: { ...c.character, acting: 17.5 }, portfolio: { ...c.portfolio, credits: 2 } };
+  const draft = startActivity(cafe, 'resume');
+  const finished = elapse(draft, draft.activity!.remaining);
+  assert.equal(resumeValue(finished), 34);
+  assert.equal(resumeValue({ ...finished, character: { ...c.character, acting: 60 } }), 34);
+  assert.equal(makeResumeValue({ ...finished, portfolio: { ...finished.portfolio, credits: 1 } }), 26);
+  const role = roleById('last-take')!;
+  const applied = apply({ ...c, researched: true, minute: 9 * 60 }, role);
+  assert.equal(applied.applications[0].resumeValue, 0);
+  const reviewing = advance(applied, 2 * day);
+  assert.equal(responseFor(reviewing, applied.applications[0]), 'portfolio');
+  const improved = { ...reviewing, minute: 2 * day + 9 * 60, portfolio: finished.portfolio };
+  const revised = apply(improved, role);
+  assert.equal(revised.applications[0].resumeValue, 34);
+});
+
+test('agent tiers unlock at their exact Acting thresholds and higher tiers can replace a signed agent', async () => {
+  const { agencies, canSignAgency } = await import('../src/representation.ts');
+  const c = createCareer('los-angeles', 2000);
+  const agents = agencies.filter(agency => agency.kind === 'agent');
+  assert.deepEqual(agents.map(agency => [agency.name, agency.requiredActing, agency.commission]), [
+    ['Ethan Miller', 10, 10], ['Sofia Ramirez', 30, 10], ['Oliver Bennett', 48, 10],
+    ['Camille Laurent', 67, 10], ['Alexander Whitmore', 85, 10],
+  ]);
+  for (const agent of agents) {
+    assert.equal(canSignAgency({ ...c, character: { ...c.character, acting: agent.requiredActing - .5 } }, agent), false);
+    assert.equal(canSignAgency({ ...c, character: { ...c.character, acting: agent.requiredActing } }, agent), true);
+  }
+  const client = { ...c, agent: true, agentAgreement: 'local' as const, character: { ...c.character, acting: 30 } };
+  assert.equal(canSignAgency(client, agents[0]), false);
+  assert.equal(canSignAgency(client, agents[1]), true);
+  assert.equal(parseCareer({ ...client, agentAgreement: 'icm' }).agentAgreement, 'uta');
+});
+
+test('scouting picks open local IMDb matches within the signed agent tier and profile', async () => {
+  const c = createCareer('los-angeles', 2000);
+  const client = { ...c, agent: true, agentAgreement: 'local' as const, character: { ...c.character, acting: 12 },
+    portfolio: { ...c.portfolio, resume: true, resumeValue: 12 } };
+  const scouting = startActivity(client, 'agentScout');
+  const results = elapse(scouting, scouting.activity!.remaining);
+  assert.equal(results.agentLeadIds[0], 'bring-it-on-agent');
+  assert.ok(!results.agentLeadIds.includes('coyote-ugly-agent'));
+  assert.ok(!results.agentLeadIds.includes('what-women-want-agent'));
+  assert.ok(!elapse(startActivity({ ...client, portfolio: { ...client.portfolio, resumeValue: 4 } }, 'agentScout'), 1800)
+    .agentLeadIds.includes('bring-it-on-agent'));
+});

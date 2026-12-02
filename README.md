@@ -24,9 +24,15 @@ Small blue markers indicate transit. White markers indicate mapped amenities, wi
 
 ## Representation and recruitment
 
-Prepare headshots and a résumé, record a showreel at the acting school, and research agencies from a connected computer. Submit your portfolio, wait for a decision, then attend an introductory meeting at the shared in-game office. If offered representation, you can sign or decline. Skill and credits affect rejection risk, and the five agent tiers unlock different leads. The 1996 and 2000 agency rosters use William Morris Agency and Endeavor as separate firms, and International Creative Management as the contemporaneous ICM name. Selection behavior is fictional.
+Prepare headshots, write a résumé at an internet café, record a showreel at the acting school, and research agents from a connected computer. Submit your portfolio, wait for a decision, then attend an introductory meeting at the shared in-game office. If offered representation, you can sign or decline. Skill and credits affect rejection risk, and the five agent tiers unlock different leads. The agent roster features Ethan Miller, Sofia Ramirez, Oliver Bennett, Camille Laurent and Alexander Whitmore. Their Acting unlock levels are 10, 30, 48, 67 and 85. Selection behavior is fictional.
 
 Agents negotiate a simulated pay uplift and receive 10% on agent-secured bookings. Managers offer guidance and take 12% of bookings. The playtest settles a booking when the audition awards the role. Professional services charge a session fee. Call your signed personal manager from the Phone menu or talk to them at the representation office. Their dialogue handles direct hires, applicant review and weekly wages. Chauffeurs arrange faster hired-car pickup in the current travel system.
+
+## Acting books and applications
+
+Study for free at either public library or buy a $5 library pass to check out a book for 14 days. Each two-hour study session adds 0.5 Acting up to 25. Paid classes can develop Acting further. An internet café résumé records base Acting plus eight points per screen or stage credit, rounded and capped at 100. The stored value is visible in the playtest and can be improved by updating the résumé. Casting reviews use the résumé snapshot submitted with each application.
+
+A signed agent can scout for suitable, currently open roles from Calendar. Results use Acting, credits, résumé strength, city, agent tier and casting windows. The agent can submit the player for a matching role and arrange an audition through the established application and calendar flow. The game uses a bundled film catalog with IMDb title links and simulated casting windows. Live IMDb access and acting specialties are outside this build.
 
 ## Travel and time
 

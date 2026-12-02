@@ -105,9 +105,44 @@ try {
     await dialogue.getByText(/I’ve hired Jamie Rivera/).waitFor();
     assert.ok((await stored(page)).staff[0].renewal);
     await dialogue.getByRole('button', { name: 'Close manager dialogue' }).click();
+    await load({ ...starter, location: 'central-library', agenciesResearched: true });
+    const books = local.getByRole('region', { name: 'Acting books' });
+    await books.getByRole('button', { name: 'Read at the library · Free' }).waitFor();
+    await books.getByRole('button', { name: /Buy a library pass/ }).click();
+    await books.getByRole('button', { name: /Check out an acting book/ }).click();
+    assert.ok((await stored(page)).bookDue);
+    await local.getByRole('button', { name: 'Browser', exact: true }).click();
+    const ethan = local.getByRole('img', { name: 'Ethan Miller' });
+    await ethan.waitFor();
+    assert.equal(await ethan.evaluate(image => image.naturalWidth), 2500);
+    for (const [name, level] of [['Ethan Miller', 10], ['Sofia Ramirez', 30], ['Oliver Bennett', 48], ['Camille Laurent', 67], ['Alexander Whitmore', 85]]) {
+      const card = local.locator('article').filter({ hasText: name });
+      await card.getByText(`Unlocks at Acting ${level}`, { exact: true }).waitFor();
+    }
+    await load({ ...starter, location: 'copy', character: { ...starter.character, acting: 12 } });
+    const resume = local.getByRole('region', { name: 'Résumé desk' });
+    await resume.getByRole('button', { name: 'Write a résumé' }).click();
+    const writing = await stored(page);
+    assert.equal(writing.activity?.id, 'resume');
+    await load({ ...writing, activity: { ...writing.activity, remaining: 1 } });
+    await resume.getByText(/Current 12 \/ 100/).waitFor();
+    await scope.getByRole('button', { name: 'Portfolio' }).click();
+    await page.getByText('Résumé value · Playtest', { exact: true }).waitFor();
+    const trained = await stored(page);
+    await load({ ...trained, agent: true, agentAgreement: 'local' });
+    await scope.getByRole('button', { name: 'Calendar' }).click();
+    const leads = page.getByRole('region', { name: 'Agent leads' });
+    await leads.getByRole('button', { name: 'Ask agent to scout roles' }).click();
+    const scouting = await stored(page);
+    assert.equal(scouting.activity?.id, 'agentScout');
+    await load({ ...scouting, activity: { ...scouting.activity, remaining: 1 } });
+    await scope.getByRole('button', { name: 'Calendar' }).click();
+    await leads.getByText('Bring It On', { exact: true }).waitFor();
+    await leads.getByRole('link', { name: 'IMDb release' }).waitFor();
+
     await page.setViewportSize({ width: 390, height: 844 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    console.log('Offline Chromium passed the calendar, location discovery, grocery stock, fatigue, and manager recruitment flows.');
+    console.log('Offline Chromium passed the calendar, location discovery, grocery stock, fatigue, manager recruitment, acting books, résumé scoring, and IMDb-linked agent scouting.');
   }
   assert.deepEqual(errors, []);
 } finally {
