@@ -6,7 +6,7 @@ import countries from './data/countries.json';
 import roads from './data/roads.json';
 import corridors from './data/hollywood-corridors.json';
 import { routePosition } from './simulation.ts';
-import { journeyPlan, journeyPosition, placeAddress, placeDetails, placeName, placePosition, type Journey, type PlaceId, type TripPlan } from './mobility.ts';
+import { journeyPlan, journeyPosition, placeAddress, placeDetails, placeName, placePosition, type Coordinates, type Destination, type Journey, type PlaceId, type TripPlan } from './mobility.ts';
 import { cities, type CityId } from './cities.ts';
 import { addStreetMap, removeStreetMap, streetGlyphs, streetSource } from './street-map.ts';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -25,9 +25,9 @@ const laLabels: [string, [number, number], boolean?][] = [
   ['GLENDALE', [-118.246, 34.144]],
 ];
 
-export function WorldMap({ cityId, location, discovered, journey, plan, line, onSelect }: {
-  cityId: CityId; location: PlaceId; discovered: PlaceId[]; journey: Journey | null;
-  plan: TripPlan | null; line: [number, number][] | null; onSelect: (place: PlaceId) => void;
+export function WorldMap({ cityId, location, discovered, journey, plan, line, waypoint, onSelect, onWaypoint }: {
+  cityId: CityId; location: Destination; discovered: PlaceId[]; journey: Journey | null;
+  plan: TripPlan | null; line: [number, number][] | null; waypoint: Coordinates | null; onSelect: (place: PlaceId) => void; onWaypoint: (position: Coordinates) => void;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MapInstance | null>(null);
@@ -39,6 +39,7 @@ export function WorldMap({ cityId, location, discovered, journey, plan, line, on
   const [streetState, setStreetState] = useState<'loading' | 'ready' | 'unavailable'>('loading');
   const city = cities[cityId];
   const { route } = city;
+  const initialPosition = useRef(placePosition(cityId, location));
   const position = journey ? journeyPosition(cityId, journey) : placePosition(cityId, location);
 
   useEffect(() => {
@@ -47,8 +48,8 @@ export function WorldMap({ cityId, location, discovered, journey, plan, line, on
     try {
       instance = new maplibregl.Map({
         container: container.current,
-        center: routePosition(cityId, 0.5), zoom: 12.4, minZoom: 1, maxZoom: 20,
-        dragRotate: false, pitchWithRotate: false,
+        center: initialPosition.current, zoom: 12.4, minZoom: 1, maxZoom: 20,
+        dragRotate: false, pitchWithRotate: false, cooperativeGestures: true,
         style: {
           version: 8, glyphs: streetGlyphs,
           sources: {
@@ -118,6 +119,10 @@ export function WorldMap({ cityId, location, discovered, journey, plan, line, on
     instance.on('error', event => {
       if ('sourceId' in event && event.sourceId === streetSource && !streetReady) setStreetState('unavailable');
     });
+    instance.on('click', event => {
+      const point = event.lngLat.wrap();
+      if (Math.abs(point.lat) <= 85) onWaypoint([point.lng, point.lat]);
+    });
     instance.touchZoomRotate.disableRotation();
     instance.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right');
     const markers: maplibregl.Marker[] = [];
@@ -167,7 +172,7 @@ export function WorldMap({ cityId, location, discovered, journey, plan, line, on
       instance.remove();
       map.current = null;
     };
-  }, [cityId, city, route]);
+  }, [cityId, city, route, onWaypoint]);
 
   useEffect(() => {
     const instance = map.current;
@@ -189,7 +194,7 @@ export function WorldMap({ cityId, location, discovered, journey, plan, line, on
       caption.className = 'pin-caption';
       caption.textContent = name;
       button.append(icon, caption);
-      button.addEventListener('click', () => onSelect(id));
+      button.addEventListener('click', event => { event.stopPropagation(); onSelect(id); });
       pins.current.set(id, new maplibregl.Marker({ element: button, anchor: 'center', subpixelPositioning: true })
         .setLngLat(placePosition(cityId, id)).addTo(instance));
     }
@@ -217,6 +222,17 @@ export function WorldMap({ cityId, location, discovered, journey, plan, line, on
     });
     return () => { markers.forEach(marker => marker.remove()); };
   }, [cityId, plan, hasMap]);
+
+  useEffect(() => {
+    const instance = map.current;
+    if (!instance || !hasMap || !waypoint) return;
+    const element = document.createElement('span');
+    element.className = 'waypoint-pin';
+    element.textContent = '＋';
+    element.title = 'Selected waypoint';
+    const marker = new maplibregl.Marker({ element }).setLngLat(waypoint).addTo(instance);
+    return () => { marker.remove(); };
+  }, [waypoint, hasMap]);
 
   useEffect(() => {
     const marker = player.current;

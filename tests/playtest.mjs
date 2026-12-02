@@ -35,6 +35,19 @@ try {
     await page.getByRole('button', { name: /Los Angeles/ }).click();
     await page.locator('.map-canvas[data-ready=true]').waitFor();
     await page.getByText('Offline overview · Limited street detail').waitFor();
+    const map = await page.getByRole('region', { name: 'World map' }).boundingBox();
+    assert.ok(map.width > 1250, `Expected a full-width map, got ${map.width}px`);
+    const mainMenu = page.getByRole('navigation', { name: 'Player menu' });
+    await mainMenu.getByRole('button', { name: 'Character' }).click();
+    await page.getByRole('meter', { name: 'Hunger' }).waitFor();
+    await page.getByRole('meter', { name: 'Acting' }).waitFor();
+    const tabs = page.getByRole('navigation', { name: 'Character sub-tabs' });
+    await tabs.getByRole('button', { name: 'Portfolio' }).waitFor();
+    await tabs.getByRole('button', { name: 'Calendar' }).waitFor();
+    await mainMenu.getByRole('button', { name: 'Phone' }).click();
+    await page.getByRole('button', { name: 'Call the casting directory' }).waitFor();
+    await page.getByRole('button', { name: /Text casting information/ }).waitFor();
+    await mainMenu.getByRole('button', { name: 'Character' }).click();
     await page.getByTestId('game-clock').waitFor();
     assert.match(await page.getByTestId('game-clock').textContent(), /^\d{2}:\d{2}:\d{2}$/);
     await page.getByRole('button', { name: 'Browser' }).click();
@@ -95,7 +108,9 @@ try {
     assert.equal(await page.getByRole('button', { name: '1×' }).getAttribute('aria-pressed'), 'true');
     await page.getByRole('button', { name: '3×' }).click();
     await page.getByText('You are here.').waitFor({ timeout: 15000 });
-    await page.getByRole('button', { name: 'Take headshots · $50' }).click();
+    const currentLocation = page.getByRole('region', { name: 'Current location' });
+    await currentLocation.getByRole('heading', { name: 'Portrait studio' }).waitFor();
+    await currentLocation.getByRole('button', { name: 'Take headshots · $50' }).click();
     await page.getByText('Taking headshots', { exact: false }).waitFor();
     const snapshot = await stored(page);
     assert.equal(snapshot.location, 'photographer');
@@ -109,6 +124,30 @@ try {
     const exported = JSON.parse(await readFile(await download.path(), 'utf8'));
     assert.equal(exported.location, 'photographer');
     assert.ok(exported.activity.remaining < 5400);
+
+    const waypointPage = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    waypointPage.on('pageerror', error => errors.push(error.message));
+    await waypointPage.context().setOffline(true);
+    await waypointPage.route('https://routing.openstreetmap.de/**', request => {
+      const match = /route\/v1\/driving\/([^?]+)/.exec(request.request().url());
+      const coordinates = decodeURIComponent(match[1]).split(';').map(point => point.split(',').map(Number));
+      return request.fulfill({ json: { code: 'Ok', routes: [{ duration: 25, geometry: {
+        coordinates: [coordinates[0], [-118.305603, 34.09825], coordinates[1]],
+      } }] } });
+    });
+    await waypointPage.goto(file);
+    await waypointPage.getByRole('button', { name: /Los Angeles/ }).click();
+    await waypointPage.locator('.map-canvas[data-ready=true]').waitFor();
+    const canvas = waypointPage.locator('canvas.maplibregl-canvas');
+    await canvas.click({ position: { x: 470, y: 350 } });
+    await waypointPage.getByText('Map waypoint', { exact: true }).waitFor();
+    const startTrip = waypointPage.getByRole('button', { name: 'Start trip' });
+    assert.equal(await startTrip.isDisabled(), true);
+    await waypointPage.getByRole('button', { name: 'Get online street estimate' }).click();
+    await startTrip.click();
+    await waypointPage.getByRole('button', { name: 'Select Portrait studio on map' }).waitFor();
+    await waypointPage.waitForFunction(() => Array.isArray(JSON.parse(localStorage.getItem('hollywood-playtest-v1')).location));
+    await waypointPage.close();
 
     await page.setViewportSize({ width: 390, height: 844 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));

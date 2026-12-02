@@ -159,3 +159,37 @@ button:disabled { opacity: .53; cursor: default; }
 .player-pin[data-mode=train] { background: #e8ca85; border-color: #fff3d4; }
 .destination-pin { position: absolute; width: 31px; height: 31px; margin: 0; gap: 0; }
 .destination-pin .pin-caption { position: absolute; top: 35px; left: 50%; transform: translateX(-50%); }
+
+.top-menu { display: flex; gap: 5px; background: #202420; border: 1px solid #343d33; padding: 4px; border-radius: 9px; }
+.top-menu button { border: 0; border-radius: 5px; padding: 7px 12px; color: #d3ded0; background: transparent; font-size: 13px; font-weight: 700; }
+.top-menu button[aria-pressed=true] { color: #182017; background: #c7e9bc; }
+.workspace { grid-template-columns: minmax(0, 1fr); align-items: start; gap: 16px; }
+.workspace > .map-frame { height: clamp(380px, 70dvh, 960px); }
+.page-heading h1 { font-size: clamp(32px, 4vw, 52px); }
+.career-panel .assignment-body { max-height: none; overflow: visible; }
+.career-nav { padding: 10px 16px; }
+.career-nav button { font-size: 13px; padding: 7px 12px; }
+.trip-planner > .field { max-width: 20rem; }
+.trip-planner > .primary { max-width: 20rem; }
+.location-options, .phone-actions { display: flex; align-items: start; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.location-options .primary { width: auto; }
+.character-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 12px; margin-top: 18px; }
+.stat-card { min-width: 0; padding: 16px; border: 1px solid #374337; border-radius: 8px; background: #202620; }
+.stat-card h3 { margin: 0 0 14px; }
+.stat-card dl { margin: 0; }
+.stat-row, .body-stats div { display: grid; grid-template-columns: 1fr auto; gap: 5px; font-size: 13px; margin-top: 12px; }
+.stat-row dd, .body-stats dd { margin: 0; color: var(--accent); }
+.stat-row meter { width: 100%; grid-column: 1 / -1; height: 9px; }
+.stat-row meter::-webkit-meter-optimum-value { background: #a7cf98; }
+.weight { font-size: 28px; }
+.weight small { font-size: 14px; color: var(--muted); }
+.waypoint-pin { display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid #e8ca85; border-radius: 50%; background: #342f23; color: #ffdd94; font-weight: 700; pointer-events: none; }
+@media (max-width: 760px) {
+  .workspace > .map-frame { height: max(360px, 58dvh); }
+  .top-menu button { padding: 6px 9px; }
+}
+.topbar { position: sticky; top: 0; z-index: 15; }
+.career-panel, .trip-planner { scroll-margin-top: 85px; }
+@media (max-width: 760px) {
+  .career-panel, .trip-planner { scroll-margin-top: 135px; }
+}

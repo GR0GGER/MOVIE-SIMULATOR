@@ -8,6 +8,12 @@ Download and extract `hollywood-playtest` from the latest successful **Browser p
 
 Use the phone directory or research casting in the simulated browser. Applications can take days and can be declined or go unanswered. Confirm an invitation or add an open call to your calendar before arranging travel. The Portfolio panel provides starter visits, equipment and representation. Export saves before changing browsers or switching to a new version of the downloaded file. Old playtest saves retain their city and any completed audition credit. The previous preset appointment is cleared.
 
+## Map and player menu
+
+The map fills the play area. Open **Character** in the top menu for condition, body composition, Acting, Portfolio and Calendar. The **Phone** menu appears for characters with a handset. The starter model supports calls and SMS. The WAP upgrade adds the casting bulletin.
+
+Scroll below the map for the current location’s actions. For example, you can rest and eat at home, research at the library or take headshots at the portrait studio. After choosing a point on the map, use the trip planner to select a mode. A custom waypoint uses online routing for walking or taxi travel. Published bus and rail itineraries are available between their supported venues. Walking or riding within 60 metres of a playable venue adds it to the map.
+
 ## Travel and time
 
 The clock shows seconds in 24-hour format. With the game running, one real second advances ten game seconds at 1×, twenty at 2×, and thirty at 3×. Pause stops the clock. Starting a trip or advancing to another leg restores 1×. Autosaves preserve active legs and timed activities.

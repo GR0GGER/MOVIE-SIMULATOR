@@ -128,3 +128,35 @@ test('older saves in transit can migrate to a recorded route', () => {
   assert.equal(migrated.journey?.elapsed, migrated.journey!.plan!.legs[0].seconds - 1);
   assert.equal(migrated.cash, onTrip.cash);
 });
+
+test('a routed waypoint walk discovers passed venues and preserves the exact arrival in saves', () => {
+  const c = createCareer('los-angeles', 1996);
+  const target: [number, number] = [-118.307, 34.09815];
+  const base = tripPlan(c.city, 'home', target, 'walk')!;
+  assert.strictEqual(startJourney(c, target, 'walk', base), c);
+  const plan = { ...base, legs: base.legs.map(leg => ({
+    ...leg, routed: true, path: [leg.path[0], placePosition(c.city, 'photographer'), target],
+  })) };
+  const trip = startJourney(c, target, 'walk', plan);
+  const midway = elapse(trip, Math.ceil(plan.seconds * .94));
+  assert.ok(midway.discovered.includes('photographer'));
+  assert.ok(midway.journey);
+  const restored = parseCareer(JSON.parse(JSON.stringify(midway)));
+  const arrived = elapse(restored, plan.seconds - midway.journey.elapsed);
+  assert.deepEqual(arrived.location, target);
+  assert.equal(arrived.journey, null);
+  assert.deepEqual(parseCareer(JSON.parse(JSON.stringify(arrived))).location, target);
+});
+
+test('phone ownership gates calling and texts, while rest and meals affect character condition', () => {
+  const c = createCareer('new-york', 1996);
+  const withoutPhone = { ...c, phoneOwned: false };
+  assert.strictEqual(startActivity(withoutPhone, 'phone'), withoutPhone);
+  assert.strictEqual(startActivity(withoutPhone, 'sms'), withoutPhone);
+  assert.equal(elapse(startActivity(c, 'sms'), 45).smsAt, c.minute);
+  const hungry = { ...c, character: { ...c.character, hunger: 70, rested: 50 } };
+  const fed = elapse(startActivity(hungry, 'eat'), 900);
+  assert.ok(fed.character.hunger < hungry.character.hunger);
+  assert.ok(elapse(startActivity(fed, 'rest'), 3600).character.rested > fed.character.rested);
+  assert.equal(parseCareer({ ...c, character: undefined, phoneOwned: undefined }).phoneOwned, true);
+});

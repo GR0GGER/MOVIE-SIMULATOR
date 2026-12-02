@@ -6,6 +6,17 @@ import { distanceKm, routePosition } from './simulation.ts';
 export const placeIds = ['home', 'casting', 'library', 'photographer', 'school', 'shop', 'post', 'copy'] as const;
 export type PlaceId = typeof placeIds[number];
 export type Coordinates = [number, number];
+export type Destination = PlaceId | Coordinates;
+
+export function isDestination(value: unknown): value is Destination {
+  return isPlace(value) || Array.isArray(value) && value.length === 2
+    && value.every(Number.isFinite) && Math.abs(value[0]) <= 180 && Math.abs(value[1]) <= 85;
+}
+
+export function sameDestination(a: Destination, b: Destination) {
+  return typeof a === 'string' || typeof b === 'string' ? a === b : a[0] === b[0] && a[1] === b[1];
+}
+
 export const transports = ['walk', 'bus', 'taxi', 'train'] as const;
 export type Transport = typeof transports[number];
 type LegMode = Transport | 'wait';
@@ -22,7 +33,8 @@ export const placeDetails = {
   copy: { icon: '⌨' },
 } satisfies Record<PlaceId, { icon: string }>;
 
-export function placeName(city: CityId, place: PlaceId) {
+export function placeName(city: CityId, place: Destination) {
+  if (typeof place !== 'string') return 'Map waypoint';
   switch (place) {
     case 'home': return 'Starter apartment';
     case 'casting': return cities[city].casting;
@@ -39,8 +51,8 @@ export function isPlace(value: unknown): value is PlaceId {
   return typeof value === 'string' && Object.hasOwn(placeDetails, value);
 }
 
-export function placePosition(city: CityId, id: PlaceId): Coordinates {
-  return sites[city][id].coordinates;
+export function placePosition(city: CityId, id: Destination): Coordinates {
+  return typeof id === 'string' ? sites[city][id].coordinates : id;
 }
 
 const busStops: Record<CityId, [number, string, Coordinates][]> = {
@@ -61,8 +73,8 @@ const busStops: Record<CityId, [number, string, Coordinates][]> = {
   ],
 };
 
-export function placeAddress(city: CityId, id: PlaceId) {
-  return sites[city][id].address;
+export function placeAddress(city: CityId, id: Destination) {
+  return typeof id === 'string' ? sites[city][id].address : `${id[1].toFixed(5)}, ${id[0].toFixed(5)}`;
 }
 
 export type Leg = {
@@ -78,7 +90,7 @@ export type Leg = {
 export type TripPlan = { legs: Leg[]; fare: number; seconds: number };
 
 export type Journey = {
-  from: PlaceId; destination: PlaceId; method: Transport; leg: number; elapsed: number; plan?: TripPlan;
+  from: Destination; destination: Destination; method: Transport; leg: number; elapsed: number; plan?: TripPlan;
 };
 
 function subwayPlan(city: CityId, from: PlaceId, to: PlaceId) {
@@ -118,8 +130,23 @@ function subwayPlan(city: CityId, from: PlaceId, to: PlaceId) {
   return { legs, fare: 550, seconds: legs.reduce((total, leg) => total + leg.seconds, 0) };
 }
 
-export function tripPlan(city: CityId, from: PlaceId, destination: PlaceId, method: Transport) {
-  if (from === destination) return null;
+export function needsStreetRoute(from: Destination, to: Destination) {
+  return typeof from !== 'string' || typeof to !== 'string';
+}
+
+export function tripPlan(city: CityId, from: Destination, destination: Destination, method: Transport): TripPlan | null {
+  if (sameDestination(from, destination)) return null;
+  if (typeof from !== 'string' || typeof destination !== 'string') {
+    if (method !== 'walk' && method !== 'taxi') return null;
+    const a = placePosition(city, from);
+    const b = placePosition(city, destination);
+    const distance = distanceKm([a, b]);
+    if (distance < .005) return null;
+    const legs: Leg[] = [];
+    if (method === 'taxi') legs.push({ mode: 'wait', seconds: 180, path: [a], stop: 'Taxi pickup' });
+    legs.push({ mode: method, seconds: Math.max(1, Math.ceil(distance * (method === 'walk' ? 750 : 129))), path: [a, b] });
+    return { legs, fare: method === 'walk' ? 0 : 450 + Math.ceil(distance * 160), seconds: legs.reduce((total, leg) => total + leg.seconds, 0) };
+  }
   if (method === 'train') return subwayPlan(city, from, destination);
   const start = sites[city][from].corridor;
   const end = sites[city][destination].corridor;
