@@ -659,3 +659,96 @@ test('library search groups films by IMDb ID and distinguishes time, city, and a
   assert.deepEqual(scoutRoles(player).filter(role => role.historical), initial);
   assert.notDeepEqual(scoutRoles(advance(player, 90 * day)).filter(role => role.historical), initial);
 });
+
+test('all award hosts have physical venues served by a playable airport itinerary', async () => {
+  const { awardEvents, awardEdition } = await import('../src/awards.ts');
+  const { awardTravelDetails } = await import('../src/award-journey.ts');
+  const { airportIsOpen, flightPlan } = await import('../src/air-travel.ts');
+  const { airports, awardHosts } = await import('../src/data/award-travel.ts');
+  assert.deepEqual(Object.keys(awardHosts).sort(), [...new Set(awardEvents.map(event => event.location))].sort());
+  for (const event of awardEvents) {
+    const year = Math.max(2000, event.since);
+    const base = createCareer('los-angeles', 2000);
+    const edition = awardEdition(base.year, event.id, year)!;
+    const c = { ...base, minute: edition.start - 14 * day, location: airports.LAX.terminal };
+    const details = awardTravelDetails(c, { event: event.id, year })!;
+    assert.ok(details, event.name);
+    assert.ok(airportIsOpen(c, details.airport, details.firstDoors));
+    if (details.airport !== 'LAX') {
+      const plan = flightPlan(c, details.airport);
+      assert.ok(plan, event.name);
+      assert.ok(plan.arrival < details.firstDoors);
+    }
+  }
+});
+
+test('historic airports open and close on their local dates', async () => {
+  const { airportIsOpen, localTravelMinute } = await import('../src/air-travel.ts');
+  const { airports } = await import('../src/data/award-travel.ts');
+  const c = createCareer('los-angeles', 1996);
+  const local = (id: keyof typeof airports, date: string) => localTravelMinute(c, Date.parse(date), airports[id].zone);
+  assert.ok(airportIsOpen(c, 'kai-tak', local('kai-tak', '1998-07-05T12:00Z')));
+  assert.equal(airportIsOpen(c, 'kai-tak', local('kai-tak', '1998-07-06T12:00Z')), false);
+  assert.ok(airportIsOpen(c, 'HKG', local('HKG', '1998-07-06T12:00Z')));
+  assert.equal(airportIsOpen(c, 'BER', local('BER', '2020-10-30T12:00Z')), false);
+  assert.ok(airportIsOpen(c, 'BER', local('BER', '2020-10-31T12:00Z')));
+  assert.equal(airportIsOpen(c, 'TXL', local('TXL', '2020-11-09T12:00Z')), false);
+});
+
+test('award trip travels by road, via a flight connection, and into the venue before check-in', async () => {
+  const { airportAt, airportDate, flightPlan, startFlight } = await import('../src/air-travel.ts');
+  const { awardAttendance, awardKey, awardTravelDetails, awardTravelStep } = await import('../src/award-journey.ts');
+  const { airports } = await import('../src/data/award-travel.ts');
+  const entry = { event: 'cannes', year: 2000, role: 'last-take', accepted: true };
+  const base = { ...createCareer('los-angeles', 2000), cash: 500000, awardEntries: [entry] };
+  const details = awardTravelDetails(base, entry)!;
+  const c = advance(base, details.firstDoors - 3 * day - base.minute);
+  const step = awardTravelStep(c, details);
+  assert.equal(step.kind, 'ground');
+  assert.strictEqual(startFlight(c, 'NCE'), c);
+  const drive = (state: Career, target: [number, number]) => {
+    const raw = tripPlan(state.city, state.location, target, 'taxi')!;
+    const plan = { ...raw, legs: raw.legs.map(leg => ({ ...leg, routed: true })) };
+    return elapse(startJourney(state, target, 'taxi', plan), plan.seconds);
+  };
+  const terminal = drive(c, airports.LAX.terminal);
+  assert.equal(airportAt(terminal.location), 'LAX');
+  const quote = flightPlan(terminal, 'NCE')!;
+  assert.deepEqual(quote.itinerary, ['LAX', 'CDG', 'NCE']);
+  assert.ok(quote.legs.some(leg => leg.label?.includes('Passport control')));
+  const booked = startFlight(terminal, 'NCE');
+  assert.equal(booked.cash, terminal.cash - quote.fare);
+  assert.strictEqual(startFlight(booked, 'NCE'), booked);
+  const inFlight = elapse(booked, quote.legs.slice(0, 3).reduce((sum, leg) => sum + leg.seconds, 0) + 10);
+  const saved = parseCareer(JSON.parse(JSON.stringify(inFlight)));
+  assert.equal(saved.journey?.leg, 3);
+  assert.equal(saved.journey?.elapsed, 10);
+  const landed = elapse(saved, quote.seconds - quote.legs.slice(0, 3).reduce((sum, leg) => sum + leg.seconds, 0) - 10);
+  assert.equal(airportAt(landed.location), 'NCE');
+  assert.equal(landed.minute, quote.arrival);
+  assert.equal(landed.ledger.filter(event => event.label === 'Airfare').length, 1);
+  assert.equal(awardAttendance(landed, awardKey(entry)), null);
+  const onSite = drive(landed, details.venue.coordinates);
+  const ready = advance(onSite, details.firstDoors - onSite.minute);
+  assert.equal(airportDate(ready, 'NCE', ready.minute).getUTCHours(), 10);
+  const attending = startActivity(ready, 'awardCeremony', { role: awardKey(entry) });
+  assert.equal(attending.activity?.id, 'awardCeremony');
+  assert.ok(elapse(attending, attending.activity!.remaining).awardEntries[0].attendedAt);
+  const late = advance(ready, details.lastEntry - ready.minute + 1);
+  assert.strictEqual(startActivity(late, 'awardCeremony', { role: awardKey(entry) }), late);
+});
+
+test('Venice award travel uses a lagoon transfer to Lido in both directions', async () => {
+  const { lagoonPier, lidoPier, startLagoonTransfer } = await import('../src/air-travel.ts');
+  const { awardTravelDetails, awardTravelStep, recommendedGroundStop } = await import('../src/award-journey.ts');
+  const entry = { event: 'venice', year: 2000 };
+  const base = { ...createCareer('los-angeles', 2000), location: lagoonPier };
+  const details = awardTravelDetails(base, entry)!;
+  assert.equal(awardTravelStep(base, details).kind, 'ferry');
+  const ferry = startLagoonTransfer(base);
+  const arrived = elapse(parseCareer(JSON.parse(JSON.stringify(ferry))), ferry.journey!.plan!.seconds);
+  assert.deepEqual(arrived.location, lidoPier);
+  assert.equal(awardTravelStep(arrived, details).kind, 'ground');
+  assert.deepEqual(recommendedGroundStop(arrived, 'VCE'), lidoPier);
+  assert.deepEqual(startLagoonTransfer(arrived).journey?.destination, lagoonPier);
+});

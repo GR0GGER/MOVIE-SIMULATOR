@@ -20,8 +20,8 @@ export function sameDestination(a: Destination, b: Destination) {
 
 export const transports = ['walk', 'bus', 'taxi', 'train'] as const;
 export type Transport = typeof transports[number];
-type LegMode = Transport | 'wait';
-export const modeNames: Record<LegMode, string> = { walk: 'On foot', bus: 'City bus', taxi: 'Taxi', train: 'Subway', wait: 'Waiting to board' };
+type LegMode = Transport | 'wait' | 'flight' | 'ferry';
+export const modeNames: Record<LegMode, string> = { walk: 'On foot', bus: 'City bus', taxi: 'Taxi', train: 'Subway', wait: 'Waiting to board', flight: 'Flight', ferry: 'Ferry' };
 
 export const placeDetails = {
   home: { icon: '⌂' },
@@ -113,7 +113,7 @@ export type Leg = {
 export type TripPlan = { legs: Leg[]; fare: number; seconds: number };
 
 export type Journey = {
-  from: Destination; destination: Destination; method: Transport; leg: number; elapsed: number; plan?: TripPlan;
+  from: Destination; destination: Destination; method: Transport | 'flight' | 'ferry'; leg: number; elapsed: number; plan?: TripPlan;
 };
 
 function subwayPlan(city: CityId, from: PlaceId, to: PlaceId) {
@@ -301,7 +301,10 @@ function pathPosition(path: Coordinates[], fraction: number): Coordinates {
     const [nextLon, nextLat] = path[index];
     const length = distanceKm([path[index - 1], path[index]]);
     if (length && remaining <= length) {
-      return [lon + (nextLon - lon) * remaining / length, lat + (nextLat - lat) * remaining / length];
+      const span = nextLon - lon;
+      const delta = Math.abs(span) > 180 ? span - 360 * Math.sign(span) : span;
+      const lng = lon + delta * remaining / length;
+      return [Math.abs(lng) > 180 ? lng - 360 * Math.sign(lng) : lng, lat + (nextLat - lat) * remaining / length];
     }
     remaining -= length;
   }
@@ -309,7 +312,7 @@ function pathPosition(path: Coordinates[], fraction: number): Coordinates {
 }
 
 export function journeyPlan(city: CityId, journey: Journey) {
-  return journey.plan ?? tripPlan(city, journey.from, journey.destination, journey.method);
+  return journey.plan ?? (journey.method === 'flight' || journey.method === 'ferry' ? null : tripPlan(city, journey.from, journey.destination, journey.method));
 }
 
 export function journeyLine(plan: TripPlan): Coordinates[] {

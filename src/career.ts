@@ -24,8 +24,11 @@ import { conflicts, defaultTerms, finishProductionWork, initialStanding, isShoot
 
 import { validAwardEntries, type AwardEntry } from './awards.ts';
 
+import { airportAt, lagoonPier, lidoPier } from './air-travel.ts';
+import { awardAttendance, awardKey, pendingAwardAtVenue } from './award-journey.ts';
+
 export type Speed = 1 | 2 | 3 | 10;
-type ActivityId = 'phone' | 'research' | 'wap' | 'resume' | 'headshot' | 'training' | 'computer' | 'mobile' | 'audition' | 'apply' | 'rest' | 'eat' | 'sms' | 'internet' | 'showreel' | 'agencyResearch' | 'agencyMeeting' | 'legalReview' | 'fitnessTraining' | 'readActing' | 'agentScout' | 'dayShift' | 'production' | 'sides';
+type ActivityId = 'phone' | 'research' | 'wap' | 'resume' | 'headshot' | 'training' | 'computer' | 'mobile' | 'audition' | 'apply' | 'rest' | 'eat' | 'sms' | 'internet' | 'showreel' | 'agencyResearch' | 'agencyMeeting' | 'legalReview' | 'fitnessTraining' | 'readActing' | 'agentScout' | 'dayShift' | 'production' | 'sides' | 'awardCeremony';
 type Activity = { id: ActivityId; remaining: number; role?: string; bold?: boolean };
 
 export const activities: Record<ActivityId, { label: string; seconds: number; price: number; place?: PlaceId }> = {
@@ -49,6 +52,7 @@ export const activities: Record<ActivityId, { label: string; seconds: number; pr
   fitnessTraining: { label: 'Training with a personal trainer', seconds: 3600, price: 3500, place: 'school' },
   readActing: { label: 'Studying an acting book', seconds: 7200, price: 0 },
   agentScout: { label: 'Agent is scouting opportunities', seconds: 1800, price: 0 },
+  awardCeremony: { label: 'Taking part in the award event', seconds: 1, price: 0 },
   sides: { label: 'Preparing audition sides', seconds: 3600, price: 0 },
   production: { label: 'Attending production appointment', seconds: 1, price: 0 },
   dayShift: { label: 'Working a day shift', seconds: 28800, price: 0 },
@@ -308,6 +312,8 @@ export function startActivity(c: Career, id: ActivityId, options: { role?: strin
   if (id === 'headshot' && c.portfolio.headshot || id === 'training' && c.character.acting >= 100
     || id === 'computer' && c.computer
     || id === 'mobile' && (c.mobile || c.year < 2000) || id === 'legalReview' && c.legalBrief) return c;
+  const award = id === 'awardCeremony' && awardAttendance(c, options.role ?? '');
+  if (id === 'awardCeremony' && !award) return c;
   const work = id === 'production' && c.movieCast.flatMap(cast => cast.work ?? []).find(item => item.id === options.role);
   if (id === 'production' && (!work || workBlock(c, work))) return c;
   if (id === 'sides' && (!roleById(options.role ?? '') || !c.applications.some(app => app.role === options.role && (app.prepared ?? 0) < 3)
@@ -332,6 +338,7 @@ export function startActivity(c: Career, id: ActivityId, options: { role?: strin
     : id === 'rest' && hasStaff(c, 'household') ? 27000
     : id === 'research' && c.location !== 'home' ? 2700
     : id === 'audition' ? Math.max(0, c.appointment!.when * 60 - (c.minute * 60 + c.second)) + 720
+    : award ? award.duration
     : work ? work.duration * 60
     : id === 'dayShift' ? (shiftEnd - c.minute % day) * 60 - c.second
     : activity.seconds;
@@ -348,6 +355,8 @@ function finishActivity(c: Career, activity: Activity): Career {
     case 'resume': return { ...next, portfolio: { ...c.portfolio, resume: true, resumeValue: makeResumeValue(c) } };
     case 'readActing': return c.character.acting >= actingBookCap ? next
       : { ...next, character: { ...c.character, acting: Math.min(actingBookCap, c.character.acting + bookStudyGain) } };
+    case 'awardCeremony': return { ...next, awardEntries: c.awardEntries.map(entry =>
+      awardKey(entry) === activity.role ? { ...entry, attendedAt: c.minute } : entry) };
     case 'production': return wrapCompletedRole(finishProductionWork(next, activity.role!), activity.role!);
     case 'sides': return { ...next, applications: c.applications.map(app => app.role === activity.role
       ? { ...app, prepared: (app.prepared ?? 0) + 1 } : app) };
@@ -561,12 +570,19 @@ function validJourney(c: Career) {
   const j = c.journey;
   if (j === null) return true;
   if (!j || !isDestination(j.from) || !isDestination(j.destination) || !sameDestination(j.from, c.location)
-    || typeof j.destination === 'string' && !c.discovered.includes(j.destination) || !transports.includes(j.method)) return false;
+    || typeof j.destination === 'string' && !c.discovered.includes(j.destination) || !(j.method === 'flight' || j.method === 'ferry' || transports.includes(j.method))) return false;
   const plan = journeyPlan(c.city, j);
-  return !!plan && Array.isArray(plan.legs) && plan.legs.length > 0 && plan.legs.length <= 8
+  const flight = j.method === 'flight';
+  const ferry = j.method === 'ferry';
+  if (flight && (!airportAt(j.from) || !airportAt(j.destination) || sameDestination(j.from, j.destination))) return false;
+  if (ferry && !((sameDestination(j.from, lagoonPier) && sameDestination(j.destination, lidoPier))
+    || (sameDestination(j.from, lidoPier) && sameDestination(j.destination, lagoonPier)))) return false;
+  return !!plan && Array.isArray(plan.legs) && plan.legs.length > 0 && plan.legs.length <= (j.method === 'flight' ? 20 : 8)
+    && (!(flight || ferry) || plan.legs.some(leg => leg?.mode === j.method)
+      && plan.legs.every(leg => leg?.mode === j.method || leg?.mode === 'wait'))
     && Number.isSafeInteger(plan.fare) && plan.fare >= 0
-    && plan.legs.every(leg => !!leg && (transports.includes(leg.mode as Transport) || leg.mode === 'wait')
-      && Number.isSafeInteger(leg.seconds) && leg.seconds > 0 && leg.seconds <= 14400
+    && plan.legs.every(leg => !!leg && (transports.includes(leg.mode as Transport) || leg.mode === 'wait' || leg.mode === 'flight' && j.method === 'flight' || leg.mode === 'ferry' && j.method === 'ferry')
+      && Number.isSafeInteger(leg.seconds) && leg.seconds > 0 && leg.seconds <= (j.method === 'flight' ? 108000 : 14400)
       && Array.isArray(leg.path) && leg.path.length > 0 && leg.path.length <= 1002
       && (leg.marker === undefined || Array.isArray(leg.marker) && leg.marker.length === 2 && leg.marker.every(Number.isFinite))
       && leg.path.every(point => Array.isArray(point) && point.length === 2
@@ -579,6 +595,7 @@ function validActivity(c: Career) {
   const a = c.activity;
   return a === null || !!a && Object.hasOwn(activities, a.id) && Number.isSafeInteger(a.remaining)
     && a.remaining > 0 && (a.id !== 'apply' || typeof a.role === 'string' && !!roleById(a.role))
+    && (a.id !== 'awardCeremony' || typeof a.role === 'string' && !!pendingAwardAtVenue(c, a.role) && a.remaining <= 4 * 3600)
     && (a.id !== 'production' || c.movieCast.some(cast => cast.work?.some(work => work.id === a.role
       && work.status === 'Confirmed' && workLocation(work) === c.location && a.remaining <= work.duration * 60)))
     && (a.id !== 'sides' || c.applications.some(app => app.role === a.role))
@@ -631,9 +648,9 @@ export function parseCareer(input: unknown): Career {
     };
   }
   if (c.version === 4 && isCityId(c.city) && c.journey && !c.journey.plan
-    && isPlace(c.journey.from) && isPlace(c.journey.destination) && transports.includes(c.journey.method)) {
+    && isPlace(c.journey.from) && isPlace(c.journey.destination) && c.journey.method !== 'flight' && c.journey.method !== 'ferry' && transports.includes(c.journey.method)) {
     const j = c.journey;
-    const plan = tripPlan(c.city, j.from, j.destination, j.method);
+    const plan = tripPlan(c.city, j.from, j.destination, j.method as Transport);
     const leg = plan?.legs[j.leg];
     if (leg && Number.isInteger(j.elapsed) && j.elapsed >= 0)
       c = { ...c, journey: { ...j, plan: plan!, elapsed: Math.min(j.elapsed, leg.seconds - 1) } };

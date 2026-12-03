@@ -26,7 +26,12 @@ try {
     await central.click();
     await page.getByLabel('Transportation').selectOption('walk');
     await page.getByRole('link', { name: 'FOSSGIS / OpenStreetMap' }).waitFor({ timeout: 12000 });
-    console.log('Live FOSSGIS walking route displayed in the game.');
+    await page.getByRole('button', { name: 'Awards', exact: true }).click();
+    await page.getByRole('button', { name: 'Plan trip to LAX' }).click();
+    const airportGround = page.getByRole('region', { name: 'Trip planner' });
+    await airportGround.getByText('LAX · Los Angeles terminal', { exact: true }).waitFor();
+    await airportGround.getByRole('link', { name: 'FOSSGIS / OpenStreetMap' }).waitFor({ timeout: 12000 });
+    console.log('Live FOSSGIS routes displayed for the library walk and LAX taxi transfer.');
   } else if (process.env.LIVE_STREET_MAP === '1') {
     await open();
     await page.locator('[data-streets=ready]').waitFor({ timeout: 30000 });
@@ -235,9 +240,40 @@ try {
     await scope.getByRole('button', { name: 'Calendar' }).click();
     assert.equal(await calendar.getByText(/Cecil B\. DeMille Award/).count(), 0);
 
+    const sundance = { event: 'sundance', year: 2000, role: 'last-take', accepted: true };
+    const traveler = { ...starter, cash: 100000, awardEntries: [sundance] };
+    await load({ ...traveler, location: [-118.41019, 33.94514] });
+    const desk = local.getByRole('region', { name: 'Airport departures' });
+    await desk.getByRole('heading', { name: 'Los Angeles International Airport · LAX' }).waitFor();
+    await scope.getByRole('button', { name: 'Awards' }).click();
+    const festival = page.getByRole('region', { name: 'Awards and festivals' }).locator('article').filter({ hasText: 'Sundance Film Festival' });
+    await festival.getByRole('button', { name: 'Find flights to SLC' }).click();
+    assert.equal(await desk.getByLabel('Flight destination').inputValue(), 'SLC');
+    await desk.getByText(/Flight departs.*Terminal exit at destination/).waitFor();
+    await desk.getByRole('button', { name: /Buy ticket and check in/ }).click();
+    const flight = await stored(page);
+    assert.equal(flight.journey.method, 'flight');
+    assert.equal(flight.ledger.at(-1).label, 'Airfare');
+    await page.getByRole('region', { name: 'Trip planner' }).getByText(/Check-in, bag drop and security/).first().waitFor();
+    await load({ ...traveler, location: [-111.98050, 40.78510] });
+    await desk.getByRole('heading', { name: 'Salt Lake City International Airport · SLC' }).waitFor();
+    await scope.getByRole('button', { name: 'Awards' }).click();
+    await festival.getByRole('button', { name: /Plan trip to Eccles Theatre/ }).click();
+    await page.getByRole('region', { name: 'Trip planner' }).getByText(/Eccles Theatre/).waitFor();
+    await load({ ...traveler, location: [-111.50128, 40.66469], minute: 21 * 1440 + 12 * 60 });
+    await local.getByRole('heading', { name: /Eccles Theatre/ }).waitFor();
+    await scope.getByRole('button', { name: 'Awards' }).click();
+    await festival.getByRole('button', { name: 'Check in and attend' }).click();
+    const attending = await stored(page);
+    assert.equal(attending.activity.id, 'awardCeremony');
+    await load({ ...attending, activity: { ...attending.activity, remaining: 1 } });
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('hollywood-playtest-v1')).awardEntries[0].attendedAt);
+    await scope.getByRole('button', { name: 'Awards' }).click();
+    await festival.getByText(/Attended/).waitFor();
+
     await page.setViewportSize({ width: 390, height: 844 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    console.log('Offline Chromium passed the calendar, location discovery, grocery stock, day jobs, fatigue, manager recruitment, acting books, résumé scoring, IMDb-linked agent scouting, movie contracts, awards participation, and library film search.');
+    console.log('Offline Chromium passed the calendar, location discovery, grocery stock, day jobs, fatigue, manager recruitment, acting books, résumé scoring, IMDb-linked agent scouting, movie contracts, awards participation, library film search, and airport-to-awards travel.');
   }
   assert.deepEqual(errors, []);
 } finally {

@@ -33,15 +33,35 @@ const laLabels: [string, [number, number], boolean?][] = [
   ['GLENDALE', [-118.246, 34.144]],
 ];
 
-export function WorldMap({ cityId, location, discovered, venues, journey, plan, line, waypoint, onSelect, onWaypoint, onDiscover }: {
-  cityId: CityId; location: Destination; discovered: PlaceId[]; venues: EverydayPlace[]; journey: Journey | null;
+export type TravelMarker = { coordinates: Coordinates; name: string; kind: 'airport' | 'award' };
+
+function splitAtDateLine(points: Coordinates[]) {
+  const segments: Coordinates[][] = [[points[0]]];
+  for (let i = 1; i < points.length; i++) {
+    const [lon, lat] = points[i - 1];
+    const [nextLon, nextLat] = points[i];
+    const span = nextLon - lon;
+    if (Math.abs(span) > 180) {
+      const boundary = span > 0 ? -180 : 180;
+      const ratio = (boundary - lon) / (span - 360 * Math.sign(span));
+      const crossing = lat + (nextLat - lat) * ratio;
+      segments.at(-1)!.push([boundary, crossing]);
+      segments.push([[-boundary, crossing]]);
+    }
+    segments.at(-1)!.push(points[i]);
+  }
+  return segments;
+}
+
+export function WorldMap({ cityId, location, discovered, venues, travelMarkers, travelRegion, journey, plan, line, waypoint, onSelect, onWaypoint, onDiscover }: {
+  cityId: CityId; location: Destination; discovered: PlaceId[]; venues: EverydayPlace[]; travelMarkers: TravelMarker[]; travelRegion?: string; journey: Journey | null;
   plan: TripPlan | null; line: [number, number][] | null; waypoint: Coordinates | null; onSelect: (place: PlaceId) => void; onWaypoint: (position: Coordinates, venue?: EverydayPlace) => void;
   onDiscover: (venues: EverydayPlace[]) => void;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MapInstance | null>(null);
   const retryStreetMap = useRef<() => void>(() => {});
-  const pins = useRef(new Map<string, { marker: maplibregl.Marker; destination: Destination }>());
+  const pins = useRef(new Map<string, { marker: maplibregl.Marker; destination: Destination; zoom: number }>());
   const player = useRef<maplibregl.Marker | null>(null);
   const followJourney = useRef(true);
   const [hasMap, setHasMap] = useState(false);
@@ -98,9 +118,9 @@ export function WorldMap({ cityId, location, discovered, venues, journey, plan, 
               paint: { 'circle-radius': 4, 'circle-color': '#7fcaff', 'circle-stroke-color': '#1b3d58', 'circle-stroke-width': 1.5 } },
             { id: 'occupied-building', type: 'fill', source: 'occupied', minzoom: 15,
               paint: { 'fill-color': '#c6e8aa', 'fill-opacity': 0.6, 'fill-outline-color': '#e0ffce' } },
-            { id: 'route-shadow', type: 'line', source: 'route', minzoom: 10,
+            { id: 'route-shadow', type: 'line', source: 'route', minzoom: 2,
               layout: { 'line-join': 'round', 'line-cap': 'round', visibility: 'none' }, paint: { 'line-color': '#4f6755', 'line-width': 6 } },
-            { id: 'route', type: 'line', source: 'route', minzoom: 10,
+            { id: 'route', type: 'line', source: 'route', minzoom: 2,
               layout: { 'line-join': 'round', 'line-cap': 'round', visibility: 'none' }, paint: {
                 'line-color': '#bce6a0', 'line-width': 3, 'line-dasharray': [2, 1.4],
               } },
@@ -173,7 +193,7 @@ export function WorldMap({ cityId, location, discovered, venues, journey, plan, 
       markers.forEach((marker, index) => {
         marker.getElement().hidden = zoom < (labels[index][2] ? 9 : 11.6);
       });
-      for (const { marker } of pins.current.values()) marker.getElement().hidden = zoom < 10;
+      for (const pin of pins.current.values()) pin.marker.getElement().hidden = zoom < pin.zoom;
       sunsetLabel.hidden = zoom < 11.6;
     };
     instance.on('zoom', updateVisibility);
@@ -203,21 +223,25 @@ export function WorldMap({ cityId, location, discovered, venues, journey, plan, 
     const instance = map.current;
     if (!instance || !hasMap) return;
     const markers = [
-      ...discovered.map(id => ({ destination: id, name: placeName(cityId, id), title: placeAddress(cityId, id), icon: placeDetails[id].icon, everyday: id === 'grocery' })),
+      ...discovered.map(id => ({ destination: id, name: placeName(cityId, id), title: placeAddress(cityId, id), icon: placeDetails[id].icon, everyday: id === 'grocery', category: '' as string, zoom: 10 })),
       ...venues.map(venue => ({ destination: venue.coordinates, name: venue.name, title: undefined,
-        icon: everydayKinds[venue.kind as EverydayKind]?.letter ?? 'S', everyday: true })),
+        icon: everydayKinds[venue.kind as EverydayKind]?.letter ?? 'S', everyday: true, category: '', zoom: 10 })),
+      ...travelMarkers.map(venue => ({ destination: venue.coordinates, name: venue.name, title: undefined,
+        icon: venue.kind === 'airport' ? '✈' : '★', everyday: false, category: venue.kind, zoom: venue.kind === 'airport' ? 5 : 10 })),
     ];
     const keys = new Set(markers.map(item => String(item.destination)));
     for (const [key, { marker }] of pins.current) {
       if (!keys.has(key)) { marker.remove(); pins.current.delete(key); }
     }
-    for (const { destination, name, title, icon: symbol, everyday } of markers) {
+    for (const { destination, name, title, icon: symbol, everyday, category, zoom } of markers) {
       const key = String(destination);
       if (pins.current.has(key)) continue;
       const button = document.createElement('button');
       button.type = 'button';
       button.className = everyday ? 'destination-pin pin-amenity' : 'destination-pin';
-      button.hidden = instance.getZoom() < 10;
+      button.classList.toggle('pin-airport', category === 'airport');
+      button.classList.toggle('pin-award', category === 'award');
+      button.hidden = instance.getZoom() < zoom;
       button.setAttribute('aria-label', `Select ${name} on map`);
       button.title = title ?? name;
       const icon = document.createElement('span');
@@ -235,9 +259,9 @@ export function WorldMap({ cityId, location, discovered, venues, journey, plan, 
       });
       const marker = new maplibregl.Marker({ element: button, anchor: 'center', subpixelPositioning: true })
         .setLngLat(placePosition(cityId, destination)).addTo(instance);
-      pins.current.set(key, { marker, destination });
+      pins.current.set(key, { marker, destination, zoom });
     }
-  }, [cityId, discovered, venues, hasMap, onSelect, onWaypoint]);
+  }, [cityId, discovered, venues, travelMarkers, hasMap, onSelect, onWaypoint]);
 
   const lastScan = useRef<Coordinates | undefined>(undefined);
   const scoutingPosition = useRef(position);
@@ -263,8 +287,9 @@ export function WorldMap({ cityId, location, discovered, venues, journey, plan, 
   }, [hasMap, onDiscover, streetState]);
 
   useEffect(() => {
+    if (journey?.method === 'flight') return;
     if (!lastScan.current || distanceKm([lastScan.current, position]) >= 0.01) scan.current();
-  }, [position]);
+  }, [position, journey?.method]);
 
   const traveling = !!journey;
   useEffect(() => {
@@ -293,13 +318,13 @@ export function WorldMap({ cityId, location, discovered, venues, journey, plan, 
       if (event.sourceId === streetSource && event.isSourceLoaded) updateHighlight();
     }
     return () => { instance.off('moveend', updateHighlight); instance.off('sourcedata', eventForHighlight); };
-  }, [cityId, discovered, hasMap, location, streetState, traveling, venues]);
+  }, [cityId, discovered, hasMap, location, streetState, traveling, venues, travelMarkers]);
 
   useEffect(() => {
     const instance = map.current;
     if (!instance || !hasMap) return;
     instance.getSource<GeoJSONSource>('route')?.setData(line && line.length > 1
-      ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: line } }
+      ? { type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: splitAtDateLine(line) } }
       : { type: 'FeatureCollection', features: [] });
     for (const id of ['route-shadow', 'route']) instance.setLayoutProperty(id, 'visibility', line ? 'visible' : 'none');
   }, [line, hasMap]);
@@ -333,14 +358,22 @@ export function WorldMap({ cityId, location, discovered, venues, journey, plan, 
     const marker = player.current;
     if (!marker) return;
     marker.setLngLat(position);
+    const instance = map.current;
+    if (instance && !journey && travelRegion) {
+      const current = instance.getCenter();
+      if (distanceKm([[current.lng, current.lat], position]) > 180) instance.jumpTo({ center: position, zoom: 13 });
+    }
     marker.getElement().dataset.mode = journey && journeyPlan(cityId, journey)
       ?.legs[journey.leg].mode || 'stationary';
-  }, [cityId, position, journey]);
+  }, [cityId, position, journey, travelRegion]);
 
   useEffect(() => {
     followJourney.current = true;
-    if (traveling) map.current?.jumpTo({ center: scoutingPosition.current, zoom: Math.max(15, map.current.getZoom()) });
-  }, [traveling]);
+    if (traveling && map.current) {
+      const international = journey?.method === 'flight';
+      map.current.jumpTo({ center: scoutingPosition.current, zoom: international ? 5 : Math.max(15, map.current.getZoom()) });
+    }
+  }, [traveling, journey?.method]);
 
   useEffect(() => {
     const instance = map.current;
@@ -356,7 +389,7 @@ export function WorldMap({ cityId, location, discovered, venues, journey, plan, 
   return <section className="map-frame" aria-label="World map">
     <div className="map-canvas" ref={container} data-ready={hasMap} />
     {mapError && <p className="map-error" role="status">WebGL is unavailable. You can continue your trip from the audition panel.</p>}
-    <div className="map-location"><MapPin size={14} /> <span>{city.name.toUpperCase()} <b> / </b> {city.region.toUpperCase()}</span></div>
+    <div className="map-location"><MapPin size={14} /> <span>{journey?.method === 'flight' ? 'IN FLIGHT' : travelRegion ?? <>{city.name.toUpperCase()} <b> / </b> {city.region.toUpperCase()}</>}</span></div>
     <div className="map-controls">
       <button type="button" aria-label="Zoom in" onClick={() => map.current?.zoomIn()}><Plus size={19} /></button>
       <button type="button" aria-label="Zoom out" onClick={() => map.current?.zoomOut()}><Minus size={19} /></button>
@@ -371,6 +404,7 @@ export function WorldMap({ cityId, location, discovered, venues, journey, plan, 
     <details className="map-key">
       <summary>Map key</summary>
       <dl>{Object.values(everydayKinds).map(({ letter, label }) => <div key={letter}><dt>{letter}</dt><dd>{label}</dd></div>)}
+        <div><dt>✈</dt><dd>Airport</dd></div><div><dt>★</dt><dd>Confirmed award venue</dd></div>
         <div><dt className="map-legend-key transit" aria-label="Blue dot" /><dd>Transit stop</dd></div>
       </dl>
     </details>

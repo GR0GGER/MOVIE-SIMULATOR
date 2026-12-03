@@ -289,3 +289,7 @@ button:disabled { opacity: .53; cursor: default; }
 .film-search-role { margin-top: 0.4rem; padding-top: 0.4rem; border-top: 1px solid var(--border); }
 .film-search-role details { margin-top: 0.35rem; }
 .film-search-role summary { cursor: pointer; }
+
+.pin-airport .pin-square { background: #81c9fa; color: #142a40; }
+.pin-award .pin-square { background: #f0cb79; color: #362d1b; }
+.player-pin[data-mode=flight], .player-pin[data-mode=ferry] { background: #80cafd; border-color: #e2f2ff; }

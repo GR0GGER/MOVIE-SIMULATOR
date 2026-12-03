@@ -59,7 +59,7 @@ export const awardEvents = [
   { id: 'peoples-choice', name: "People's Choice Awards", location: 'Los Angeles, USA', since: 1975, until: 2024, kind: 'audience', start: [2, 15], approximate: true },
 ] satisfies Event[];
 
-export type AwardEntry = { event: string; year: number; role: string | null; accepted: boolean };
+export type AwardEntry = { event: string; year: number; role: string | null; accepted: boolean; attendedAt?: number };
 const catalog: ReadonlyMap<string, Event> = new Map(awardEvents.map(event => [event.id, event]));
 export const awardName = (event: Event, year: number) => event.id === 'sag' && year >= 2026 ? 'Actor Awards' : event.name;
 
@@ -124,7 +124,7 @@ export function awardCalendar(c: Career, first: number, last: number): Financial
     const events: FinancialEvent[] = [];
     for (let minute = Math.max(start, first); minute <= end && minute < last; minute += day) {
       events.push({ minute, amount: 0, label: awardName(event, year),
-        detail: `${event.location} · ${event.kind === 'festival' ? 'Official selection' : event.kind === 'honorary' ? 'Honoree' : 'Nominee'}${event.approximate ? ' · Approximate date' : ''}` });
+        detail: `${event.location} · ${event.kind === 'festival' ? 'Official selection' : event.kind === 'honorary' ? 'Honoree' : 'Nominee'}${event.approximate ? ' · Approximate date' : ''}${entry.attendedAt === undefined ? '' : ' · Attended'}` });
     }
     return events;
   });
@@ -133,6 +133,7 @@ export function awardCalendar(c: Career, first: number, last: number): Financial
 export function validAwardEntries(c: Career) {
   return Array.isArray(c.awardEntries) && c.awardEntries.every(entry => entry
     && typeof entry.event === 'string' && awardEdition(c.year, entry.event, entry.year)
-    && typeof entry.accepted === 'boolean' && (entry.role === null || roles.some(role => role.id === entry.role)))
+    && typeof entry.accepted === 'boolean'
+    && (entry.attendedAt === undefined || entry.accepted && Number.isSafeInteger(entry.attendedAt) && entry.attendedAt >= 0 && entry.attendedAt <= c.minute) && (entry.role === null || roles.some(role => role.id === entry.role)))
     && new Set(c.awardEntries.map(entry => `${entry.event}:${entry.year}`)).size === c.awardEntries.length;
 }

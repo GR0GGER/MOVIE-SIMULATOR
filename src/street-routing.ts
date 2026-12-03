@@ -13,7 +13,8 @@ async function requestRoute(from: Coordinates, to: Coordinates, profile: 'foot' 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 8000);
   try {
-    const url = `${routingProvider}routed-${profile}/route/v1/driving/${from.join(',')};${to.join(',')}?overview=full&geometries=geojson&alternatives=false`;
+    const overview = distanceKm([from, to]) > 50 ? 'simplified' : 'full';
+    const url = `${routingProvider}routed-${profile}/route/v1/driving/${from.join(',')};${to.join(',')}?overview=${overview}&geometries=geojson&alternatives=false`;
     const response = await fetch(url, { signal: controller.signal, credentials: 'omit' });
     if (!response.ok) throw new Error('Route service unavailable.');
     const payload = await response.json();
