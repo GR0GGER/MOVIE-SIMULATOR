@@ -1,3 +1,4 @@
+import { hungerAppointmentMessage, isTooHungry } from './career-access.ts';
 import { awardEdition, awardInvitations, awardName, respondToAward } from './awards.ts';
 import { airportAt, displayAirportTime, nearestAirport } from './air-travel.ts';
 import { awardAttendance, awardKey, awardTravelDetails, awardTravelStep, recommendedGroundStop } from './award-journey.ts';
@@ -61,7 +62,7 @@ export function AwardsView({ career, update, openCalendar, planGround, planFligh
           {step.kind === 'venue' && <button className="primary" disabled={busy || !session}
             onClick={() => update(c => startActivity(c, 'awardCeremony', { role: awardKey(entry!) }))}>Check in and attend</button>}
         </div>}
-        {step && travelling && step.kind === 'venue' && !session && <p className="action-note">You are at the venue. Check in during local admission hours if your schedule is clear.</p>}
+        {step && travelling && step.kind === 'venue' && !session && <p className="action-note">{isTooHungry(career) ? hungerAppointmentMessage : 'You are at the venue. Check in during local admission hours if your schedule is clear.'}</p>}
         <div className="location-options">
           {accepted ? <button className="secondary" onClick={() => openCalendar(start)}>Show in Calendar</button>
             : <button className="primary" disabled={busy}

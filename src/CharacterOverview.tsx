@@ -1,3 +1,4 @@
+import { hungerWarning, isTooHungry } from './career-access.ts';
 import { awakeMinutes, effectiveActing, isExhausted, type Career } from './career.ts';
 
 const formatSkill = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format;
@@ -13,11 +14,23 @@ export function CharacterOverview({ career }: { career: Career }) {
         <h3>Condition</h3>
         <p className="action-note">Awake for {Math.floor(awake / 60)}h {awake % 60}m</p>
         {exhausted && <p className="action-note fatigue-alert">Exhausted · Professional meetings unavailable</p>}
-        <dl>{([['Rested', rested], ['Hunger', hunger], ['Fitness', fitness]] as const).map(([label, amount]) =>
-          <div className="stat-row" key={label}>
-            <dt>{label}</dt><dd>{amount}%</dd>
-            <meter min={0} max={100} value={amount} aria-label={label} />
-          </div>)}</dl>
+        <dl>
+          <div className="stat-row">
+            <dt>Rested</dt><dd>{rested}%</dd>
+            <meter min={0} max={100} value={rested} aria-label="Rested" />
+          </div>
+          <div className="stat-row hunger-row">
+            <dt>Hunger</dt><dd>{100 - hunger}% full</dd>
+            <meter min={0} max={100} value={100 - hunger} aria-label="Hunger" aria-valuetext={`${100 - hunger}% full`}
+              data-level={isTooHungry(career) ? 'locked' : hunger >= hungerWarning ? 'warning' : 'normal'} />
+          </div>
+          <div className="stat-row">
+            <dt>Fitness</dt><dd>{fitness}%</dd>
+            <meter min={0} max={100} value={fitness} aria-label="Fitness" />
+          </div>
+        </dl>
+        {isTooHungry(career) ? <p className="action-note fatigue-alert">Too hungry · Professional appointments unavailable</p>
+          : hunger >= hungerWarning && <p className="action-note hunger-warning">Eat soon to keep professional appointments available.</p>}
       </section>
       <section className="stat-card" aria-label="Body composition">
         <h3>Body composition</h3>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowDownToLine, ArrowRight, ArrowUpFromLine, CalendarDays, Clapperboard, Clock3, MapPin, Wallet } from 'lucide-react';
+import { appointmentCondition } from './career-access.ts';
 import { AgentPortrait } from './AgentPortrait.tsx';
 import { actingBookCap, bookStudyGain, buyLibraryPass, canReadBorrowedBook, checkOutActingBook,
   isAtLibrary, libraryPassPrice, makeResumeValue, resumeValue } from './acting-development.ts';
@@ -25,13 +26,13 @@ import { WorldMap } from './WorldMap.tsx';
 import { cities, type CityId } from './cities.ts';
 import { channels, companies, devices, type Role } from './career-data.ts';
 import {
-  activities, applicationBlock, applicationCost, applicationPlace, availableRoles, buyGroceries, canBrowse, castingDates, checkIn,
+  activities, applicationBlock, applicationCost, applicationPlace, availableRoles, buyGroceries, canBrowse, canBuyMeal, castingDates, checkIn,
   confirm, createCareer, dated, day, decline, departureBlock, discover, getInvitation, groceryAt, parseCareer, recordGrocery,
-  responseFor, roleById, requiredResumeValue, startActivity, startJourney, tick, travelPlanFor, isExhausted, mealStockCost,
+  responseFor, roleById, requiredResumeValue, startActivity, startJourney, tick, travelPlanFor, mealStockCost,
   type Career, type Speed,
 } from './career.ts';
 import { clock, money, distanceKm } from './simulation.ts';
-import { journeyLine, journeyPlan, legName, modeNames, needsStreetRoute, placeAddress, placeName, placePosition, sameDestination, tripPlan, type Coordinates, type Destination, type PlaceId, type Transport, type TripPlan } from './mobility.ts';
+import { journeyLine, journeyPlan, legName, modeNames, needsStreetRoute, placeAddress, placeName, placePosition, sameDestination, travelPanelLabel, tripPlan, type Coordinates, type Destination, type PlaceId, type Transport, type TripPlan } from './mobility.ts';
 import { routingProvider, streetEstimate } from './street-routing.ts';
 import { version } from '../package.json';
 import './style.css';
@@ -40,6 +41,7 @@ const saveKey = 'hollywood-playtest-v1';
 const transportNames = { bus: modeNames.bus, taxi: modeNames.taxi, train: modeNames.train, walk: modeNames.walk };
 const duration = (seconds: number) => `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, '0')}s`;
 const outcomes = {
+  hungry: 'You were too hungry to finish the audition.',
   exhausted: 'You were too exhausted to give a professional audition.',
   credit: 'You booked the role and earned a credit. It’s now in your Portfolio.',
   unsuccessful: 'Casting moved on to another actor.',
@@ -235,6 +237,8 @@ function Game() {
     { coordinates: lidoPier, name: 'Lido ferry terminal', kind: 'award' as const },
   ] : [], [career?.city, career?.year, mapTravelDay, career?.awardEntries]);
   const activeLeg = journey && plan?.legs[journey.leg];
+  const travelLabel = journey && plan ? travelPanelLabel(plan, journey.leg) : undefined;
+  const conditionBlock = career ? appointmentCondition(career) : '';
   const showLine = !requiresRoute || !!journey || !!currentEstimate?.plan;
   const line = useMemo(() => plan && showLine ? journeyLine(plan) : null, [plan, showLine]);
 
@@ -386,6 +390,8 @@ function Game() {
                     onClick={() => update(payOverdueRent)}>Pay overdue rent · {money(career.rentArrears)}</button>}
                 </>}
 
+                {canBuyMeal(career) && <button className="secondary" disabled={busy || career.cash < activities.buyMeal.price}
+                  onClick={() => doWork('buyMeal')}>Buy and eat a meal · {money(activities.buyMeal.price)}</button>}
                 {grocery && <form className="grocery-form" onSubmit={event => {
                   event.preventDefault();
                   update(c => buyGroceries(c, Math.round(Number(groceryAmount) * 100)));
@@ -411,8 +417,8 @@ function Game() {
                     {career.mobile ? 'WAP handset owned' : `Buy a WAP handset · ${money(devices.mobile.cost)}`}</button>}
                 </>}
                 {career.location === 'casting' && (appointment?.arrived ? <>
-                  <button className="primary" disabled={busy || isExhausted(career)} onClick={() => update(c => startActivity(c, 'audition', { bold: false }))}>Give a grounded read</button>
-                  <button className="secondary" disabled={busy || isExhausted(career)} onClick={() => update(c => startActivity(c, 'audition', { bold: true }))}>Try a bolder take</button>
+                  <button className="primary" disabled={busy || !!conditionBlock} onClick={() => update(c => startActivity(c, 'audition', { bold: false }))}>Give a grounded read</button>
+                  <button className="secondary" disabled={busy || !!conditionBlock} onClick={() => update(c => startActivity(c, 'audition', { bold: true }))}>Try a bolder take</button>
                 </> : <button className="secondary" disabled={busy || !!departureBlock(career)} onClick={() => update(checkIn)}>Check in</button>)}
               </div>
               {(localJob || career.dayJob) && <section className="location-service" aria-label="Day job">
@@ -436,17 +442,17 @@ function Game() {
                   && !shiftBlock(career) && !activity && <p className="action-note">Working this shift will make you miss today’s audition.</p>}
                 {career.dayJob && !activity && <p className="action-note">{shiftBlock(career) || 'Clock in now to work until 17:00.'}</p>}
               </section>}
-              {career.location === 'representation' && <button className="secondary" disabled={busy || career.legalBrief || career.cash < 6000}
+              {career.location === 'representation' && <button className="secondary" disabled={busy || !!conditionBlock || career.legalBrief || career.cash < 6000}
                 onClick={() => doWork('legalReview')}>{career.legalBrief ? 'Contract terms reviewed' : 'Consult an entertainment lawyer · $60'}</button>}
               {career.location === 'representation' && career.representation.filter(record =>
                 record.decision === 'invited' && record.meeting === 'pending' && career.minute >= record.reply
                 && !!agencyById(record.agency) && canSignAgency(career, agencyById(record.agency)!)).map(record =>
-                <button className="secondary" key={record.agency} disabled={busy || isExhausted(career)} onClick={() => doWork('agencyMeeting', 'representation', record.agency)}>
+                <button className="secondary" key={record.agency} disabled={busy || !!conditionBlock} onClick={() => doWork('agencyMeeting', 'representation', record.agency)}>
                   Meet {agencyById(record.agency)?.name}</button>)}
               {career.location === 'home' && <p className="action-note">Food stock {money(career.foodStock)} · Rent {money(monthlyRent(career.city))} per month</p>}
               {grocery && <p className="action-note">Food stock {money(career.foodStock)} · Each meal at home uses {money(mealStockCost)} of stock.</p>}
-              {isExhausted(career) && (career.location === 'casting' || career.location === 'representation') &&
-                <p className="fatigue-alert">Too tired for a professional meeting. Sleep before attending.</p>}
+              {conditionBlock && (career.location === 'casting' || career.location === 'representation') &&
+                <p className="fatigue-alert">{conditionBlock}</p>}
               {career.location === 'representation' && career.manager && <button className="secondary" onClick={() => setManagerOpen(true)}>Talk to your manager</button>}
               {isAtLibrary(career) && <section className="location-service" aria-label="Acting books">
                 <h3>Acting books</h3>
@@ -618,6 +624,10 @@ function Game() {
         </div>
       </footer>
     </main>
+    {!choosing && travelLabel && <aside className="travel-panel" aria-label="Travel mode">
+      <div className="travel-panel-artwork" aria-hidden="true" />
+      <p role="status">{travelLabel}</p>
+    </aside>}
     {career?.manager && managerOpen && <ManagerDialogue career={career} onUpdate={update} onClose={() => setManagerOpen(false)} />}
   </div>;
 }

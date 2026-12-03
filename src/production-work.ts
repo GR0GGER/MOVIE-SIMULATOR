@@ -1,3 +1,4 @@
+import { hungerAppointmentMessage, isTooHungry } from './career-access.ts';
 import type { Career } from './career.ts';
 import { roles, type Role } from './career-data.ts';
 import { changeBalance, day } from './game-calendar.ts';
@@ -118,6 +119,7 @@ export function scheduleWork(c: Career, role: Role): ProductionWork[] | null {
 
 export function workBlock(c: Career, work: ProductionWork) {
   if (work.status !== 'Confirmed') return 'Confirm attendance first.';
+  if (workLocation(work) !== 'home' && isTooHungry(c)) return hungerAppointmentMessage;
   if (!sameDestination(c.location, workLocation(work))) return 'Travel to the appointment first.';
   if (c.minute < work.when) return 'Wait until the appointment starts.';
   if (c.minute > work.when + 30) return 'The appointment has closed.';

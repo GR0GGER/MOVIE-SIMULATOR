@@ -728,7 +728,12 @@ test('award trip travels by road, via a flight connection, and into the venue be
   assert.equal(landed.minute, quote.arrival);
   assert.equal(landed.ledger.filter(event => event.label === 'Airfare').length, 1);
   assert.equal(awardAttendance(landed, awardKey(entry)), null);
-  const onSite = drive(landed, details.venue.coordinates);
+  assert.ok(landed.character.hunger >= 80);
+  const airportMeal = startActivity(landed, 'buyMeal');
+  assert.ok(airportMeal.activity);
+  const fed = elapse(airportMeal, airportMeal.activity.remaining);
+  assert.equal(fed.cash, landed.cash - 800);
+  const onSite = drive(fed, details.venue.coordinates);
   const ready = advance(onSite, details.firstDoors - onSite.minute);
   assert.equal(airportDate(ready, 'NCE', ready.minute).getUTCHours(), 10);
   const attending = startActivity(ready, 'awardCeremony', { role: awardKey(entry) });
@@ -751,4 +756,36 @@ test('Venice award travel uses a lagoon transfer to Lido in both directions', as
   assert.equal(awardTravelStep(arrived, details).kind, 'ground');
   assert.deepEqual(recommendedGroundStop(arrived, 'VCE'), lidoPier);
   assert.deepEqual(startLagoonTransfer(arrived).journey?.destination, lagoonPier);
+});
+
+
+test('hunger gets a 20-point warning before appointments lock and a meal unlocks them again', async () => {
+  const { hungerAppointmentLimit, hungerWarning, isTooHungry } = await import('../src/career-access.ts');
+  const { checkIn } = await import('../src/career.ts');
+  const home = createCareer('los-angeles', 2000);
+  const c: Career = { ...home, character: { ...home.character, hunger: hungerAppointmentLimit }, location: 'casting',
+    appointment: { role: 'night-shift', when: home.minute + 120, deadline: home.minute, moved: false, arrived: false } };
+  assert.equal(hungerAppointmentLimit - hungerWarning, 20);
+  assert.ok(isTooHungry(c));
+  assert.strictEqual(checkIn(c), c);
+  const arrived = { ...c, appointment: { ...c.appointment!, arrived: true } };
+  assert.strictEqual(startActivity(arrived, 'audition'), arrived);
+  const almostHungry = { ...c, character: { ...c.character, hunger: hungerAppointmentLimit - 1 } };
+  assert.ok(checkIn(almostHungry).appointment?.arrived);
+  const meal = startActivity({ ...c, location: 'home', foodStock: 350 }, 'eat');
+  const fed = elapse(meal, meal.activity!.remaining);
+  assert.ok(!isTooHungry(fed));
+  assert.ok(checkIn({ ...fed, location: 'casting' }).appointment?.arrived);
+});
+
+test('travel panel labels follow the current leg and handle private services', async () => {
+  const { travelPanelLabel } = await import('../src/mobility.ts');
+  const modes = ['walk', 'wait', 'bus', 'walk', 'taxi', 'flight', 'ferry', 'train'] as const;
+  const legs = modes.map(mode => ({ mode, seconds: 1, path: [[0, 0]] as [number, number][] }));
+  const plan = { legs, seconds: legs.length, fare: 0 };
+  assert.deepEqual(legs.map((_, i) => travelPanelLabel(plan, i)),
+    ['On Foot', 'Bus Travel', 'Bus Travel', 'On Foot', 'Taxi Travel', 'Plane Flight', 'Ferry', 'Train Travel']);
+  const privateLegs = [{ ...legs[4], service: 'chauffeur' as const }, { ...legs[5], service: 'private-jet' as const }];
+  assert.equal(travelPanelLabel({ ...plan, legs: privateLegs }, 0), 'Private Chauffeur');
+  assert.equal(travelPanelLabel({ ...plan, legs: privateLegs }, 1), 'Private Jet');
 });

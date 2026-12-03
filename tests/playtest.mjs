@@ -73,6 +73,13 @@ try {
     });
     const starter = await stored(page);
     const local = page.getByRole('region', { name: 'Current location' });
+    const hungerBar = page.getByRole('meter', { name: 'Hunger' });
+    for (const [hunger, level] of [[59, 'normal'], [60, 'warning'], [80, 'locked']]) {
+      await load({ ...starter, character: { ...starter.character, hunger } });
+      await page.locator(`meter[aria-label="Hunger"][data-level="${level}"][value="${100 - hunger}"]`).waitFor();
+      assert.equal(await hungerBar.getAttribute('aria-valuetext'), `${100 - hunger}% full`);
+    }
+    await load(starter);
     assert.equal(await local.getByRole('button', { name: 'Eat a meal · $3.50 from food stock' }).isDisabled(), true);
     const venue = { kind: 'cafe', name: 'Corner Café', coordinates: [-118.24808, 34.04397] };
     await load({ ...starter, mappedEmployers: [venue], location: venue.coordinates });
@@ -254,9 +261,13 @@ try {
     const flight = await stored(page);
     assert.equal(flight.journey.method, 'flight');
     assert.equal(flight.ledger.at(-1).label, 'Airfare');
+    const travelPanel = page.getByRole('complementary', { name: 'Travel mode' });
+    await travelPanel.getByText('Plane Flight', { exact: true }).waitFor();
+    assert.equal(await travelPanel.locator('img').count(), 0);
     await page.getByRole('region', { name: 'Trip planner' }).getByText(/Check-in, bag drop and security/).first().waitFor();
     await load({ ...traveler, location: [-111.98050, 40.78510] });
     await desk.getByRole('heading', { name: 'Salt Lake City International Airport · SLC' }).waitFor();
+    await travelPanel.waitFor({ state: 'hidden' });
     await scope.getByRole('button', { name: 'Awards' }).click();
     await festival.getByRole('button', { name: /Plan trip to Eccles Theatre/ }).click();
     await page.getByRole('region', { name: 'Trip planner' }).getByText(/Eccles Theatre/).waitFor();

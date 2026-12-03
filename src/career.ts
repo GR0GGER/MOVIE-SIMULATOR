@@ -8,13 +8,13 @@ export type Year = typeof years[number];
 import { isDestination, isPlace, journeyPlan, journeyPosition, needsStreetRoute, placeIds, placePosition, sameDestination, transports, tripPlan, type Coordinates, type Destination, type Journey, type PlaceId, type Transport, type TripPlan } from './mobility.ts';
 
 import { distanceKm } from './simulation.ts';
-import { canBrowse, isExhausted } from './career-access.ts';
+import { appointmentCondition, canBrowse, isExhausted, isTooHungry } from './career-access.ts';
 export { canBrowse, isExhausted } from './career-access.ts';
 import { actingBookCap, bookStudyGain, canReadBorrowedBook, isAtLibrary, makeResumeValue, resumeValue } from './acting-development.ts';
 import { canonicalAgencyId, agencyById, agencyTier, attendAgencyMeeting, hasStaff, jobById, renewStaff,
   type Agency, type RepresentationApplication, type StaffContract } from './representation.ts';
 
-import { shiftBlock, shiftEnd, shiftPay, validDayJob, type DayJob, type MappedEmployer } from './day-jobs.ts';
+import { dayJobAt, shiftBlock, shiftEnd, shiftPay, validDayJob, type DayJob, type MappedEmployer } from './day-jobs.ts';
 
 import { actorSchedule, castingPeriod, isMovie, movieReviewStatus, productionCancelled, productionSchedule, validMovieCast,
   type ActingPay, type CastingRound, type MovieCast } from './movie-production.ts';
@@ -28,7 +28,7 @@ import { airportAt, lagoonPier, lidoPier } from './air-travel.ts';
 import { awardAttendance, awardKey, pendingAwardAtVenue } from './award-journey.ts';
 
 export type Speed = 1 | 2 | 3 | 10;
-type ActivityId = 'phone' | 'research' | 'wap' | 'resume' | 'headshot' | 'training' | 'computer' | 'mobile' | 'audition' | 'apply' | 'rest' | 'eat' | 'sms' | 'internet' | 'showreel' | 'agencyResearch' | 'agencyMeeting' | 'legalReview' | 'fitnessTraining' | 'readActing' | 'agentScout' | 'dayShift' | 'production' | 'sides' | 'awardCeremony';
+type ActivityId = 'phone' | 'research' | 'wap' | 'resume' | 'headshot' | 'training' | 'computer' | 'mobile' | 'audition' | 'apply' | 'rest' | 'eat' | 'sms' | 'internet' | 'showreel' | 'agencyResearch' | 'agencyMeeting' | 'legalReview' | 'fitnessTraining' | 'readActing' | 'agentScout' | 'dayShift' | 'production' | 'sides' | 'awardCeremony' | 'buyMeal';
 type Activity = { id: ActivityId; remaining: number; role?: string; bold?: boolean };
 
 export const activities: Record<ActivityId, { label: string; seconds: number; price: number; place?: PlaceId }> = {
@@ -42,6 +42,7 @@ export const activities: Record<ActivityId, { label: string; seconds: number; pr
   mobile: { label: 'Buying a WAP handset', seconds: 1800, price: devices.mobile.cost, place: 'shop' },
   audition: { label: 'Reading for the role', seconds: 720, price: 0, place: 'casting' },
   rest: { label: 'Sleeping', seconds: 28800, price: 0, place: 'home' },
+  buyMeal: { label: 'Eating a purchased meal', seconds: 900, price: 800 },
   eat: { label: 'Eating a meal', seconds: 900, price: 0, place: 'home' },
   sms: { label: 'Sending an SMS', seconds: 45, price: 10 },
   internet: { label: 'Setting up dial-up access', seconds: 1800, price: 1800, place: 'home' },
@@ -58,7 +59,7 @@ export const activities: Record<ActivityId, { label: string; seconds: number; pr
   dayShift: { label: 'Working a day shift', seconds: 28800, price: 0 },
   apply: { label: 'Submitting application', seconds: 600, price: 0 },
 };
-type Outcome = 'exhausted' | 'callback' | 'credit' | 'missed' | 'unprepared' | 'declined' | 'consideration' | 'unsuccessful';
+type Outcome = 'hungry' | 'exhausted' | 'callback' | 'credit' | 'missed' | 'unprepared' | 'declined' | 'consideration' | 'unsuccessful';
 type Application = { role: string; prepared?: number; materials?: { headshot: boolean; reel: boolean; training: boolean; credits: number }; response: number; score: number; resumeValue?: number; submittedByAgent?: boolean; agentTier?: number };
 type Invitation = { role: string; when: number; deadline: number; moved: boolean };
 type Appointment = Invitation & { arrived: boolean; late?: boolean };
@@ -252,14 +253,16 @@ export function discover(c: Career, location: PlaceId): Career {
 export function departureBlock(c: Career) {
   const appointment = c.appointment;
   if (!appointment || appointment.arrived) return 'No appointment requiring travel';
-  if (isExhausted(c)) return 'Too tired to attend. Sleep before the appointment.';
+  const condition = appointmentCondition(c);
+  if (condition) return condition;
   if (Math.floor(c.minute / day) !== Math.floor(appointment.when / day)) return 'Travel on the appointment date';
   return '';
 }
 
 export function travelPlanFor(c: Career, plan: TripPlan, method: Transport): TripPlan {
   if (method !== 'taxi' || !hasStaff(c, 'chauffeur')) return plan;
-  const legs = plan.legs.map(leg => leg.mode === 'wait' ? { ...leg, seconds: Math.min(leg.seconds, 60), stop: 'Prearranged pickup' } : leg);
+  const legs = plan.legs.map(leg => leg.mode === 'wait' ? { ...leg, seconds: Math.min(leg.seconds, 60), stop: 'Prearranged pickup' }
+    : leg.mode === 'taxi' ? { ...leg, service: 'chauffeur' as const } : leg);
   return { ...plan, legs, seconds: legs.reduce((total, leg) => total + leg.seconds, 0) };
 }
 
@@ -306,9 +309,16 @@ export function buyGroceries(c: Career, amount: number): Career {
   return { ...changeBalance(c, -amount, 'Groceries'), foodStock: c.foodStock + amount };
 }
 
+export function canBuyMeal(c: Career) {
+  if (airportAt(c.location)) return true;
+  const kind = dayJobAt(c)?.kind;
+  return kind === 'cafe' || kind === 'restaurant';
+}
+
 export function startActivity(c: Career, id: ActivityId, options: { role?: string; bold?: boolean } = {}): Career {
   if (c.journey || c.activity || id === 'dayShift' && shiftBlock(c)) return c;
-  if (id === 'eat' && c.foodStock < mealStockCost || (id === 'audition' || id === 'agencyMeeting') && isExhausted(c)) return c;
+  if (id === 'eat' && c.foodStock < mealStockCost || id === 'buyMeal' && !canBuyMeal(c)
+    || (id === 'audition' || id === 'agencyMeeting' || id === 'legalReview') && appointmentCondition(c)) return c;
   if (id === 'headshot' && c.portfolio.headshot || id === 'training' && c.character.acting >= 100
     || id === 'computer' && c.computer
     || id === 'mobile' && (c.mobile || c.year < 2000) || id === 'legalReview' && c.legalBrief) return c;
@@ -367,7 +377,7 @@ function finishActivity(c: Career, activity: Activity): Career {
     case 'computer': return { ...next, computer: true };
     case 'mobile': return { ...next, phoneOwned: true, mobile: true };
     case 'rest': return { ...next, character: { ...c.character, rested: 100 }, lastWake: c.minute, lastWakeSecond: c.second, standing: { ...c.standing, stress: Math.max(0, c.standing.stress - 16) } };
-    case 'eat': return { ...next, character: { ...c.character, hunger: Math.max(0, c.character.hunger - 40) } };
+    case 'buyMeal': case 'eat': return { ...next, character: { ...c.character, hunger: Math.max(0, c.character.hunger - 40) } };
     case 'internet': return { ...next, internet: true };
     case 'showreel': return { ...next, portfolio: { ...c.portfolio, reel: true } };
     case 'agencyResearch': return { ...next, agenciesResearched: true };
@@ -538,7 +548,8 @@ export function readForRole(c: Career, bold: boolean): Career {
   if (!appointment?.arrived || !role) return c;
   const prepared = requirementMet(c, role);
   const exhausted = isExhausted(c);
-  const passed = !exhausted && prepared && !appointment.late && (!bold || c.portfolio.training || role.openCall);
+  const hungry = isTooHungry(c);
+  const passed = !exhausted && !hungry && prepared && !appointment.late && (!bold || c.portfolio.training || role.openCall);
   const isFilm = isMovie(role);
   const previous = c.movieCast.find(record => record.role === role.id);
   const practice = c.applications.find(app => app.role === role.id)?.prepared ?? 0;
@@ -551,13 +562,13 @@ export function readForRole(c: Career, bold: boolean): Career {
       : previous.round === 'Callback Requested' ? 'Screen Test Requested'
       : previous.round === 'Screen Test Requested' && scale === 3 ? 'Chemistry Read Requested' : undefined
     : !qualified && !previous?.callback && scale === 1 && !appointment.late ? 'Callback Requested' : undefined;
-  const canReview = isFilm && !exhausted && prepared && (qualified || !!nextRound)
+  const canReview = isFilm && !exhausted && !hungry && prepared && (qualified || !!nextRound)
     && c.minute + day < productionSchedule(role, c.year)[3].minute;
   const next: Career = {
     ...decline(c, role.id),
     character: { ...c.character, acting: Math.min(100, c.character.acting + 2) },
     appointment: null,
-    outcome: exhausted ? 'exhausted' : !prepared ? 'unprepared' : canReview ? 'consideration'
+    outcome: exhausted ? 'exhausted' : hungry ? 'hungry' : !prepared ? 'unprepared' : canReview ? 'consideration'
       : isFilm ? 'unsuccessful' : passed ? 'credit' : 'callback',
   };
   if (!isFilm) return passed ? creditRole(next, role, actingPay(c, role), c.minute) : next;
@@ -582,6 +593,8 @@ function validJourney(c: Career) {
       && plan.legs.every(leg => leg?.mode === j.method || leg?.mode === 'wait'))
     && Number.isSafeInteger(plan.fare) && plan.fare >= 0
     && plan.legs.every(leg => !!leg && (transports.includes(leg.mode as Transport) || leg.mode === 'wait' || leg.mode === 'flight' && j.method === 'flight' || leg.mode === 'ferry' && j.method === 'ferry')
+      && (leg.service === undefined || leg.service === 'chauffeur' && leg.mode === 'taxi'
+        || leg.service === 'private-jet' && leg.mode === 'flight')
       && Number.isSafeInteger(leg.seconds) && leg.seconds > 0 && leg.seconds <= (j.method === 'flight' ? 108000 : 14400)
       && Array.isArray(leg.path) && leg.path.length > 0 && leg.path.length <= 1002
       && (leg.marker === undefined || Array.isArray(leg.marker) && leg.marker.length === 2 && leg.marker.every(Number.isFinite))
@@ -707,7 +720,7 @@ export function parseCareer(input: unknown): Career {
     })
     && Array.isArray(c.discoveredFilms) && c.discoveredFilms.every(id => typeof id === 'string' && roles.some(role => role.id === id && isMovie(role)))
     && validAwardEntries(c) && validMovieCast(c) && validDayJob(c) && validJourney(c) && validActivity(c) && (!c.journey || !c.activity)
-    && (c.outcome === null || ['credit', 'callback', 'missed', 'unprepared', 'declined', 'exhausted', 'consideration', 'unsuccessful'].includes(c.outcome))) return c;
+    && (c.outcome === null || ['credit', 'callback', 'missed', 'unprepared', 'declined', 'exhausted', 'hungry', 'consideration', 'unsuccessful'].includes(c.outcome))) return c;
   if ((c.version as number) === 1 || (c.version as number) === 2) {
     const legacy = c as unknown as { version: number; city?: unknown; stage?: unknown };
     const city = isCityId(legacy.city) ? legacy.city : 'los-angeles';

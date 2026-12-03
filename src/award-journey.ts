@@ -1,3 +1,4 @@
+import { isTooHungry } from './career-access.ts';
 import type { Career } from './career.ts';
 import { awardEdition, type AwardEntry } from './awards.ts';
 import { airportAt, airportDate, airportIsOpen, lagoonPier, lidoPier, localTravelMinute, nearestAirport } from './air-travel.ts';
@@ -61,7 +62,7 @@ export function pendingAwardAtVenue(c: Career, key: string) {
 
 export function awardAttendance(c: Career, key: string) {
   const visit = pendingAwardAtVenue(c, key);
-  if (!visit || c.minute > visit.trip.lastEntry) return null;
+  if (!visit || isTooHungry(c) || c.minute > visit.trip.lastEntry) return null;
   const { entry, trip } = visit;
   const local = airportDate(c, trip.airport, c.minute);
   const localDay = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate());

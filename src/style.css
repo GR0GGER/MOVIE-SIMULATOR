@@ -293,3 +293,35 @@ button:disabled { opacity: .53; cursor: default; }
 .pin-airport .pin-square { background: #81c9fa; color: #142a40; }
 .pin-award .pin-square { background: #f0cb79; color: #362d1b; }
 .player-pin[data-mode=flight], .player-pin[data-mode=ferry] { background: #80cafd; border-color: #e2f2ff; }
+
+.hunger-row meter[data-level=warning]::-webkit-meter-optimum-value { background: #e6be58; }
+.hunger-row meter[data-level=locked]::-webkit-meter-optimum-value { background: #e2756a; }
+.hunger-row meter[data-level=warning]::-moz-meter-bar { background: #e6be58; }
+.hunger-row meter[data-level=locked]::-moz-meter-bar { background: #e2756a; }
+.hunger-warning { color: #e6be58; }
+
+.travel-panel {
+  position: fixed;
+  z-index: 5;
+  right: max(0.75rem, env(safe-area-inset-right));
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+  width: min(212px, 42vw);
+  overflow: hidden;
+  pointer-events: none;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: #161d1b;
+  color: #f0f3e9;
+  box-shadow: 0 6px 24px #0007;
+  animation: travel-panel-in 220ms ease-out both;
+}
+
+.travel-panel-artwork { aspect-ratio: 16 / 9; background: #222927; }
+.travel-panel p { margin: 0; padding: 0.65rem; text-align: center; font-size: 0.9rem; font-weight: 650; }
+@keyframes travel-panel-in {
+  from { transform: translate(75%, 100%); opacity: 0; }
+  to { transform: translate(0, 0); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .travel-panel { animation: none; } }
+.hunger-row meter[data-level=warning] { outline: 1px solid #e6be58; }
+.hunger-row meter[data-level=locked] { outline: 1px solid #e2756a; }

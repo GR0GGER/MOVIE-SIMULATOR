@@ -1,5 +1,5 @@
 import { changeBalance } from './game-calendar.ts';
-import { canBrowse, isExhausted } from './career-access.ts';
+import { canBrowse, appointmentCondition } from './career-access.ts';
 import type { Career } from './career.ts';
 
 export const agencies = [
@@ -74,7 +74,7 @@ export function applyForRepresentation(c: Career, agency: Agency): Career {
 
 export function attendAgencyMeeting(c: Career, agency: Agency): Career {
   const app = c.representation.find(record => record.agency === agency.id);
-  if (c.location !== 'representation' || isExhausted(c) || c.journey || !app || app.decision !== 'invited' || c.minute < app.reply || app.meeting !== 'pending') return c;
+  if (c.location !== 'representation' || appointmentCondition(c) || c.journey || !app || app.decision !== 'invited' || c.minute < app.reply || app.meeting !== 'pending') return c;
   const chance = Math.max(4, Math.min(95, 55 + potential(c) + (c.character.rested >= 65 ? 8 : -8) - agency.threshold));
   return { ...c, representation: c.representation.map(record => record === app
     ? { ...record, meeting: roll(c, agency, 73) < chance ? 'offered' : 'rejected' } : record) };

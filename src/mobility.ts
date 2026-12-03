@@ -100,6 +100,7 @@ export function placeAddress(city: CityId, id: Destination) {
 }
 
 export type Leg = {
+  service?: 'chauffeur' | 'private-jet';
   mode: LegMode; seconds: number;
   phase?: 'pickup' | 'stop' | 'egress';
   stop?: string;
@@ -286,6 +287,21 @@ export function legName(leg: Leg) {
   if (leg.phase === 'pickup') return 'Walk to the taxi pickup';
   if (leg.phase === 'egress') return 'Walk from drop-off';
   return modeNames[leg.mode];
+}
+
+const travelLabels = {
+  walk: 'On Foot', bus: 'Bus Travel', taxi: 'Taxi Travel', train: 'Train Travel',
+  flight: 'Plane Flight', ferry: 'Ferry', chauffeur: 'Private Chauffeur', 'private-jet': 'Private Jet',
+} as const;
+
+export function travelPanelLabel(plan: TripPlan, index: number) {
+  const active = plan.legs[index];
+  const leg = active?.mode === 'wait'
+    ? plan.legs.slice(index + 1).find(item => item.mode !== 'wait') ?? plan.legs.slice(0, index).reverse().find(item => item.mode !== 'wait')
+    : active;
+  if (!leg || leg.mode === 'wait') return undefined;
+  const hiredCar = leg.mode === 'taxi' && plan.legs.some(item => item.stop === 'Prearranged pickup');
+  return travelLabels[leg.service ?? (hiredCar ? 'chauffeur' : leg.mode)];
 }
 
 export function journeyPosition(city: CityId, journey: Journey) {
