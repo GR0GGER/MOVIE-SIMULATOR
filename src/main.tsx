@@ -1,3 +1,5 @@
+import { venueHours, venueKind } from './venue-hours.ts';
+import { canUseService, gymPrice, joinGym, venueServices, type VenueService } from './venue-services.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowDownToLine, ArrowRight, ArrowUpFromLine, CalendarDays, Clapperboard, Clock3, MapPin, Wallet } from 'lucide-react';
@@ -275,6 +277,9 @@ function Game() {
     return () => clearTimeout(timer);
   }, [offlinePlan, journey, currentEstimate, getEstimate, activeTransport, requiresRoute]);
   const busy = !!journey || !!activity;
+  const opening = career ? venueHours(career) : null;
+  const closed = opening?.open === false;
+  const kind = career && venueKind(career);
   const grocery = career && groceryAt(career);
   const localJob = career && dayJobAt(career);
   const venues = useMemo((): EverydayPlace[] => [
@@ -397,6 +402,7 @@ function Game() {
             <div className="assignment-body">
               <h2>{travelPlaceName(career, career.location) ?? railName(career.location) ?? localVenue?.name ?? grocery ?? localJob?.name ?? placeName(career.city, career.location)}</h2>
               {placeAddress(career.city, career.location) && <p className="action-note">{placeAddress(career.city, career.location)}</p>}
+              {opening && <p className="action-note">{opening.description}</p>}
               {activity && <p className="action-note" role="status">{activities[activity.id].label} · {duration(activity.remaining)} left</p>}
               {airport && <div ref={airportDesk}><AirportDesk career={career} from={airport} to={flightTarget}
                 select={setFlightTarget} depart={departByAir} /></div>}
@@ -414,7 +420,15 @@ function Game() {
                     onClick={() => update(payOverdueRent)}>Pay overdue rent · {money(career.rentArrears)}</button>}
                 </>}
 
-                {canBuyMeal(career) && <button className="secondary" disabled={busy || career.cash < activities.buyMeal.price}
+                {(Object.keys(venueServices) as VenueService[]).filter(id =>
+                  venueServices[id].kind === kind || id === 'cafeDrink' && kind === 'copy').map(id => {
+                  const service = venueServices[id];
+                  return <button className="secondary" key={id} disabled={busy || !canUseService(career, id)}
+                    onClick={() => doWork(id)}>{service.action}{service.price > 0 && ` · ${money(service.price)}`}</button>;
+                })}
+                {kind === 'gym' && !career.gymMembership && <button className="secondary" disabled={closed || busy || career.cash < gymPrice}
+                  onClick={() => update(joinGym)}>Join this gym · {money(gymPrice)}/month</button>}
+                {canBuyMeal(career) && <button className="secondary" disabled={closed || busy || career.cash < activities.buyMeal.price}
                   onClick={() => doWork('buyMeal')}>Buy and eat a meal · {money(activities.buyMeal.price)}</button>}
                 {grocery && <form className="grocery-form" onSubmit={event => {
                   event.preventDefault();
@@ -424,20 +438,20 @@ function Game() {
                     <input type="number" min="0.01" step="0.01" max={career.cash / 100} value={groceryAmount}
                       onChange={event => setGroceryAmount(event.target.value)} />
                   </label>
-                  <button className="primary" disabled={busy || Number(groceryAmount) <= 0 || Math.round(Number(groceryAmount) * 100) > career.cash}>Buy groceries</button>
+                  <button className="primary" disabled={closed || busy || Number(groceryAmount) <= 0 || Math.round(Number(groceryAmount) * 100) > career.cash}>Buy groceries</button>
                 </form>}
-                {career.location === 'photographer' && <button className="secondary" disabled={busy || career.portfolio.headshot || career.cash < 5000} onClick={() => doWork('headshot')}>
+                {career.location === 'photographer' && <button className="secondary" disabled={closed || busy || career.portfolio.headshot || career.cash < 5000} onClick={() => doWork('headshot')}>
                   {career.portfolio.headshot ? 'Headshots ready' : 'Take headshots · $50'}</button>}
-                {career.location === 'school' && <><button className="secondary" disabled={busy || career.character.acting >= 100 || career.cash < 3000} onClick={() => doWork('training')}>
+                {career.location === 'school' && <><button className="secondary" disabled={closed || busy || career.character.acting >= 100 || career.cash < 3000} onClick={() => doWork('training')}>
                   {career.portfolio.training ? 'Attend an advanced acting class · $30' : 'Attend an acting class · $30'}</button>
-                  <button className="secondary" disabled={busy || career.portfolio.reel || !career.portfolio.training} onClick={() => doWork('showreel')}>Record a scene for your showreel</button>
-                  <button className="secondary" disabled={busy || career.cash < 3500 || career.character.fitness >= 100}
+                  <button className="secondary" disabled={closed || busy || career.portfolio.reel || !career.portfolio.training} onClick={() => doWork('showreel')}>Record a scene for your showreel</button>
+                  <button className="secondary" disabled={closed || busy || career.cash < 3500 || career.character.fitness >= 100}
                     onClick={() => doWork('fitnessTraining')}>Hire a personal trainer · $35</button>
                 </>}
                 {career.location === 'shop' && <>
-                  <button className="secondary" disabled={busy || career.computer || career.cash < devices.computer.cost} onClick={() => doWork('computer')}>
+                  <button className="secondary" disabled={closed || busy || career.computer || career.cash < devices.computer.cost} onClick={() => doWork('computer')}>
                     {career.computer ? 'Home computer owned' : `Buy a used computer · ${money(devices.computer.cost)}`}</button>
-                  {career.year >= 2000 && <button className="secondary" disabled={busy || career.mobile || career.cash < devices.mobile.cost} onClick={() => doWork('mobile')}>
+                  {career.year >= 2000 && <button className="secondary" disabled={closed || busy || career.mobile || career.cash < devices.mobile.cost} onClick={() => doWork('mobile')}>
                     {career.mobile ? 'WAP handset owned' : `Buy a WAP handset · ${money(devices.mobile.cost)}`}</button>}
                 </>}
                 {career.location === 'casting' && (appointment?.arrived ? <>
@@ -445,6 +459,10 @@ function Game() {
                   <button className="secondary" disabled={busy || !!conditionBlock} onClick={() => update(c => startActivity(c, 'audition', { bold: true }))}>Try a bolder take</button>
                 </> : <button className="secondary" disabled={busy || !!departureBlock(career)} onClick={() => update(checkIn)}>Check in</button>)}
               </div>
+              {kind === 'gym' && career.gymMembership && <section className="location-service" aria-label="Gym membership">
+                <p className="action-note">{career.gymMembership.name} · Next payment {money(gymPrice)} on {dated(career.year, career.gymMembership.due)}</p>
+                <button className="secondary" disabled={busy} onClick={() => update(c => ({ ...c, gymMembership: null }))}>Cancel gym membership</button>
+              </section>}
               {(localJob || career.dayJob) && <section className="location-service" aria-label="Day job">
                 <h3>{career.dayJob ? `${dayJobRole(career.dayJob)} · ${career.dayJob.name}` : dayJobRole(localJob!)}</h3>
                 <p className="action-note">Monday–Friday · 09:00–17:00 · {money(shiftPay(career))} per completed shift this month</p>
@@ -482,11 +500,11 @@ function Game() {
                 <h3>Acting books</h3>
                 <p className="action-note">Each two-hour study session adds {bookStudyGain} Acting, up to {actingBookCap}.</p>
                 <div className="location-options">
-                  <button className="secondary" disabled={busy || career.character.acting >= actingBookCap}
+                  <button className="secondary" disabled={closed || busy || career.character.acting >= actingBookCap}
                     onClick={() => doWork('readActing')}>Read at the library · Free</button>
-                  {!career.libraryPass ? <button className="secondary" disabled={busy || career.cash < libraryPassPrice}
+                  {!career.libraryPass ? <button className="secondary" disabled={closed || busy || career.cash < libraryPassPrice}
                     onClick={() => update(buyLibraryPass)}>Buy a library pass · {money(libraryPassPrice)}</button>
-                    : <button className="secondary" disabled={busy || canReadBorrowedBook(career)}
+                    : <button className="secondary" disabled={closed || busy || canReadBorrowedBook(career)}
                       onClick={() => update(checkOutActingBook)}>Check out an acting book · 14 days</button>}
                 </div>
               </section>}
@@ -500,7 +518,7 @@ function Game() {
                 <h3>Résumé desk</h3>
                 <p className="action-note">Playtest · {career.portfolio.resume ? `Current ${resumeValue(career)} / 100 · ` : ''}If written now ${makeResumeValue(career)} / 100</p>
                 {career.portfolio.resume && <ResumeRating value={resumeValue(career)} />}
-                <button className="secondary" disabled={busy}
+                <button className="secondary" disabled={closed || busy}
                   onClick={() => doWork('resume')}>{career.portfolio.resume ? 'Update résumé' : 'Write a résumé'}</button>
               </section>}
               {career.location === 'post' && (() => {

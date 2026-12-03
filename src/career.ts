@@ -1,3 +1,6 @@
+import { initialCondition, recordCoaching, staminaFactor, updateCondition, validCondition } from './conditioning.ts';
+import { canUseService, finishVenueService, settleGym, venueServices, type GymMembership, type VenueService } from './venue-services.ts';
+import { venueKind, venueOpen } from './venue-hours.ts';
 import { isRailMode, needsRailStreetAccess } from './rail-travel.ts';
 import { cities, isCityId, type CityId } from './cities.ts';
 import { devices, roles, type Role } from './career-data.ts';
@@ -15,7 +18,7 @@ import { actingBookCap, bookStudyGain, canReadBorrowedBook, isAtLibrary, makeRes
 import { canonicalAgencyId, agencyById, agencyTier, attendAgencyMeeting, hasStaff, jobById, renewStaff,
   type Agency, type RepresentationApplication, type StaffContract } from './representation.ts';
 
-import { dayJobAt, shiftBlock, shiftEnd, shiftPay, validDayJob, type DayJob, type MappedEmployer } from './day-jobs.ts';
+import { shiftBlock, shiftEnd, shiftPay, validDayJob, type DayJob, type MappedEmployer } from './day-jobs.ts';
 
 import { actorSchedule, castingPeriod, isMovie, movieReviewStatus, productionCancelled, productionSchedule, validMovieCast,
   type ActingPay, type CastingRound, type MovieCast } from './movie-production.ts';
@@ -29,10 +32,11 @@ import { airportAt, lagoonPier, lidoPier } from './air-travel.ts';
 import { awardAttendance, awardKey, pendingAwardAtVenue } from './award-journey.ts';
 
 export type Speed = 1 | 2 | 3 | 10;
-type ActivityId = 'phone' | 'research' | 'wap' | 'resume' | 'headshot' | 'training' | 'computer' | 'mobile' | 'audition' | 'apply' | 'rest' | 'eat' | 'sms' | 'internet' | 'showreel' | 'agencyResearch' | 'agencyMeeting' | 'legalReview' | 'fitnessTraining' | 'readActing' | 'agentScout' | 'dayShift' | 'production' | 'sides' | 'awardCeremony' | 'buyMeal';
+type ActivityId = VenueService | 'phone' | 'research' | 'wap' | 'resume' | 'headshot' | 'training' | 'computer' | 'mobile' | 'audition' | 'apply' | 'rest' | 'eat' | 'sms' | 'internet' | 'showreel' | 'agencyResearch' | 'agencyMeeting' | 'legalReview' | 'fitnessTraining' | 'readActing' | 'agentScout' | 'dayShift' | 'production' | 'sides' | 'awardCeremony' | 'buyMeal';
 type Activity = { id: ActivityId; remaining: number; role?: string; bold?: boolean };
 
 export const activities: Record<ActivityId, { label: string; seconds: number; price: number; place?: PlaceId }> = {
+  ...venueServices,
   phone: { label: 'Looking up casting offices', seconds: 900, price: 0 },
   research: { label: 'Researching casting listings', seconds: 900, price: 0 },
   wap: { label: 'Reading the casting bulletin', seconds: 1200, price: 0 },
@@ -69,6 +73,7 @@ type Character = { rested: number; hunger: number; fitness: number; weight: numb
 const starterCharacter: Character = { rested: 90, hunger: 20, fitness: 45, weight: 72, muscle: 29, fat: 14, acting: 5 };
 
 export type Career = {
+  condition: typeof initialCondition; gymMembership: GymMembership | null;
   awardEntries: AwardEntry[];
   movieCast: MovieCast[]; discoveredFilms: string[]; standing: typeof initialStanding;
   dayJob: DayJob | null; mappedEmployers: MappedEmployer[];
@@ -90,7 +95,7 @@ export type Career = {
 
 export function createCareer(city: CityId, year: Year): Career {
   return {
-    version: 4, awardEntries: [], movieCast: [], discoveredFilms: [], standing: { ...initialStanding }, dayJob: null, mappedEmployers: [], libraryPass: false, bookDue: null, agentLeadIds: [], agentScoutedAt: null, creditsEarned: [], calendarOrigin: 'current', lastWake: 480, lastWakeSecond: 0, mappedGroceries: [], foodStock: 0,
+    version: 4, condition: { ...initialCondition }, gymMembership: null, awardEntries: [], movieCast: [], discoveredFilms: [], standing: { ...initialStanding }, dayJob: null, mappedEmployers: [], libraryPass: false, bookDue: null, agentLeadIds: [], agentScoutedAt: null, creditsEarned: [], calendarOrigin: 'current', lastWake: 480, lastWakeSecond: 0, mappedGroceries: [], foodStock: 0,
     rentThrough: monthKey(gameDate(year, 0)), rentArrears: 0,
     ledger: [{ minute: 0, label: 'Rent prepaid', amount: 0, detail: `Rent $${monthlyRent(city) / 100}` }],
     internet: false, agenciesResearched: false, agentAgreement: null, managerAgreement: null,
@@ -158,7 +163,7 @@ export function scoutRoles(c: Career) {
 }
 
 function portfolioScore(c: Career) {
-  return Math.floor(c.standing.appeal / 20) + Number(c.portfolio.headshot) * 2 + Number(c.portfolio.training)
+  return Math.floor(c.standing.appeal / 20) + Math.min(3, Math.floor(c.condition.contacts / 3)) + Number(c.portfolio.headshot) * 2 + Number(c.portfolio.training)
     + Number(c.portfolio.reel) + c.portfolio.credits + Number(c.agent);
 }
 
@@ -231,7 +236,7 @@ export function decline(c: Career, role: string): Career {
 
 export function advance(c: Career, minutes: number): Career {
   const minute = c.minute + minutes;
-  let advanced = settleProduction(settleRent(advanceMovieWraps(c, minute)));
+  let advanced = settleProduction(settleGym(settleRent(advanceMovieWraps(c, minute))));
   for (const cast of advanced.movieCast) {
     if (!cast.wrappedAt && !cast.terminated && cast.work?.some(work => isShoot(work) && work.status === 'Missed'))
       advanced = wrapCompletedRole(advanced, cast.work[0].id);
@@ -291,7 +296,8 @@ export function applicationPlace(c: Career, role: Role): PlaceId | null {
 }
 
 export const awakeMinutes = (c: Career) => Math.max(0, Math.floor(((c.minute - c.lastWake) * 60 + c.second - c.lastWakeSecond) / 60));
-export const effectiveActing = (c: Career) => isExhausted(c) ? Math.floor(c.character.acting * 0.3) : c.character.acting;
+export const effectiveActing = (c: Career) => isExhausted(c) ? Math.floor(c.character.acting * 0.3)
+  : c.character.acting * (c.condition.stamina < 60 ? .75 + c.condition.stamina / 240 : 1);
 
 export function groceryAt(c: Career): string | null {
   if (c.journey) return null;
@@ -307,14 +313,14 @@ export function recordGrocery(c: Career, coordinates: Coordinates, name: string)
 }
 
 export function buyGroceries(c: Career, amount: number): Career {
-  if (!groceryAt(c) || c.activity || !Number.isSafeInteger(amount) || amount <= 0 || amount > c.cash) return c;
+  if (!groceryAt(c) || !venueOpen(c) || c.activity || !Number.isSafeInteger(amount) || amount <= 0 || amount > c.cash) return c;
   return { ...changeBalance(c, -amount, 'Groceries'), foodStock: c.foodStock + amount };
 }
 
 export function canBuyMeal(c: Career) {
   if (airportAt(c.location)) return true;
-  const kind = dayJobAt(c)?.kind;
-  return kind === 'cafe' || kind === 'restaurant';
+  const kind = venueKind(c);
+  return kind === 'cafe' || kind === 'restaurant' || kind === 'copy';
 }
 
 export function startActivity(c: Career, id: ActivityId, options: { role?: string; bold?: boolean } = {}): Career {
@@ -332,6 +338,8 @@ export function startActivity(c: Career, id: ActivityId, options: { role?: strin
     || !(c.appointment?.role === options.role || c.applications.some(app => app.role === options.role && getInvitation(c, app))
       || c.movieCast.some(cast => cast.role === options.role && cast.callback && !cast.decision)))) return c;
   const activity = activities[id];
+  if (Object.hasOwn(venueServices, id) && !canUseService(c, id as VenueService)) return c;
+  if ((activity.place && !['audition', 'agencyMeeting'].includes(id) || id === 'buyMeal' || id === 'readActing' && isAtLibrary(c)) && !venueOpen(c)) return c;
   if (activity.place && c.location !== activity.place) return c;
   if (id === 'readActing' && (c.character.acting >= actingBookCap || !isAtLibrary(c) && !canReadBorrowedBook(c))
     || id === 'agentScout' && !c.agent) return c;
@@ -343,7 +351,7 @@ export function startActivity(c: Career, id: ActivityId, options: { role?: strin
     || id === 'wap' && !c.mobile || id === 'audition' && !c.appointment?.arrived) return c;
   const role = options.role && roleById(options.role);
   if (id === 'apply' && (!role || applicationBlock(c, role)
-    || ![null, c.location].includes(applicationPlace(c, role)))) return c;
+    || ![null, c.location].includes(applicationPlace(c, role)) || applicationPlace(c, role) && !venueOpen(c))) return c;
   if (c.cash < activity.price) return c;
   const seconds = id === 'phone' && hasStaff(c, 'assistant') ? 450
     : id === 'eat' && hasStaff(c, 'chef') ? 450
@@ -362,6 +370,8 @@ export function startActivity(c: Career, id: ActivityId, options: { role?: strin
 function finishActivity(c: Career, activity: Activity): Career {
   const next = { ...c, activity: null };
   switch (activity.id) {
+    case 'cafeDrink': case 'haircut': case 'workout': case 'dance': case 'clubDrink': case 'socialise':
+      return finishVenueService(next, activity.id);
     case 'phone': return discoverFilms({ ...next, phoneBook: true });
     case 'research': case 'wap': return discoverFilms({ ...next, researched: true });
     case 'resume': return { ...next, portfolio: { ...c.portfolio, resume: true, resumeValue: makeResumeValue(c) } };
@@ -378,8 +388,13 @@ function finishActivity(c: Career, activity: Activity): Career {
     case 'training': return { ...next, character: { ...c.character, acting: Math.min(100, c.character.acting + (c.portfolio.training ? 4 : 8)) }, portfolio: { ...c.portfolio, training: true } };
     case 'computer': return { ...next, computer: true };
     case 'mobile': return { ...next, phoneOwned: true, mobile: true };
-    case 'rest': return { ...next, character: { ...c.character, rested: 100 }, lastWake: c.minute, lastWakeSecond: c.second, standing: { ...c.standing, stress: Math.max(0, c.standing.stress - 16) } };
-    case 'buyMeal': case 'eat': return { ...next, character: { ...c.character, hunger: Math.max(0, c.character.hunger - 40) } };
+    case 'rest': return { ...next, character: { ...c.character, rested: 100 }, lastWake: c.minute, lastWakeSecond: c.second, condition: { ...c.condition, stamina: 100 }, standing: { ...c.standing, stress: Math.max(0, c.standing.stress - 16) } };
+    case 'buyMeal': case 'eat': {
+      const cafe = venueKind(c);
+      return { ...next, character: { ...c.character, hunger: Math.max(0, c.character.hunger - 40) },
+        standing: activity.id === 'buyMeal' && (cafe === 'cafe' || cafe === 'copy')
+          ? { ...c.standing, stress: Math.max(0, c.standing.stress - 10) } : c.standing };
+    }
     case 'internet': return { ...next, internet: true };
     case 'showreel': return { ...next, portfolio: { ...c.portfolio, reel: true } };
     case 'agencyResearch': return { ...next, agenciesResearched: true };
@@ -388,7 +403,7 @@ function finishActivity(c: Career, activity: Activity): Career {
       return agency ? attendAgencyMeeting(next, agency) : next;
     }
     case 'legalReview': return { ...next, legalBrief: true };
-    case 'fitnessTraining': return { ...next, character: { ...c.character, fitness: Math.min(100, c.character.fitness + 4) } };
+    case 'fitnessTraining': return recordCoaching(next);
     case 'sms': return { ...next, smsAt: c.minute };
     case 'audition': return readForRole(next, !!activity.bold);
     case 'apply': {
@@ -402,20 +417,14 @@ function skipSleep(c: Career, seconds: number): Career {
   const end = c.second + seconds;
   const minutes = Math.floor(end / 60);
   let next = c;
-  for (let elapsed = 0; elapsed < minutes; elapsed++) next = renewStaff(advance(next, 1));
-  const hunger = Math.min(100, c.character.hunger + Math.floor(next.minute / 12) - Math.floor(c.minute / 12));
-  return finishActivity({ ...next, second: end % 60, character: { ...next.character, hunger } }, { id: 'rest', remaining: 0 });
+  for (let elapsed = 0; elapsed < minutes; elapsed++) next = updateCondition(renewStaff(advance(next, 1)), true);
+  return finishActivity({ ...next, second: end % 60 }, { id: 'rest', remaining: 0 });
 }
 
 export function tick(c: Career): Career {
   if (c.activity?.id === 'rest') return skipSleep(c, c.activity.remaining);
   let next = c.second === 59 ? { ...advance(c, 1), second: 0 } : { ...c, second: c.second + 1 };
-  if (next.second === 0) next = renewStaff(next);
-  if (next.second === 0 && next.minute % 12 === 0) {
-    next = { ...next, character: { ...next.character,
-      rested: Math.max(0, next.character.rested - 1),
-      hunger: Math.min(100, next.character.hunger + 1) } };
-  }
+  if (next.second === 0) next = updateCondition(renewStaff(next));
   if (next.activity) {
     const activity = { ...next.activity, remaining: next.activity.remaining - 1 };
     return activity.remaining ? { ...next, activity } : finishActivity(next, activity);
@@ -556,7 +565,7 @@ export function readForRole(c: Career, bold: boolean): Career {
   const previous = c.movieCast.find(record => record.role === role.id);
   const practice = c.applications.find(app => app.role === role.id)?.prepared ?? 0;
   const scale = roleScale(role);
-  const evaluation = c.character.acting + practice * 12 + c.character.rested / 8 + c.character.fitness / 12
+  const evaluation = c.character.acting * staminaFactor(c) + practice * 12 + c.character.rested / 8 + c.character.fitness / 12
     + Math.floor(c.standing.reputation / 10) - c.standing.stress / 5;
   const qualified = passed && (scale < 2 || evaluation >= (previous?.round === 'Chemistry Read Requested' ? 77 : scale === 3 ? 62 : 42));
   const nextRound: CastingRound | undefined = qualified && scale >= 2
@@ -627,7 +636,7 @@ export function parseCareer(input: unknown): Career {
     ? { ...source, version: 4, second: 0, speed: 1, journey: null, activity: null,
       discovered: source.location === 'casting' || source.appointment ? ['home', 'casting'] : ['home'] }
     : source;
-  if (c.version === 4) c = { ...c, awardEntries: c.awardEntries ?? [], movieCast: c.movieCast ?? [], discoveredFilms: c.discoveredFilms ?? [], standing: { ...initialStanding, ...c.standing }, dayJob: c.dayJob ?? null, mappedEmployers: c.mappedEmployers ?? [], libraryPass: c.libraryPass ?? false, bookDue: c.bookDue ?? null,
+  if (c.version === 4) c = { ...c, condition: { ...initialCondition, ...c.condition, conditioning: c.condition?.conditioning ?? c.character?.fitness ?? 45 }, gymMembership: c.gymMembership ?? null, awardEntries: c.awardEntries ?? [], movieCast: c.movieCast ?? [], discoveredFilms: c.discoveredFilms ?? [], standing: { ...initialStanding, ...c.standing }, dayJob: c.dayJob ?? null, mappedEmployers: c.mappedEmployers ?? [], libraryPass: c.libraryPass ?? false, bookDue: c.bookDue ?? null,
     agentLeadIds: c.agentLeadIds ?? [], agentScoutedAt: c.agentScoutedAt ?? null, character: c.character ?? { ...starterCharacter },
     creditsEarned: c.creditsEarned ?? [], lastWakeSecond: c.lastWakeSecond ?? 0,
     mappedGroceries: c.mappedGroceries ?? [], phoneOwned: c.phoneOwned ?? true, smsAt: c.smsAt ?? null, internet: c.internet ?? Boolean(c.computer),
@@ -722,6 +731,9 @@ export function parseCareer(input: unknown): Career {
       return Number.isSafeInteger(value) && value >= 0 && (key === 'fans' || value <= 100);
     })
     && Array.isArray(c.discoveredFilms) && c.discoveredFilms.every(id => typeof id === 'string' && roles.some(role => role.id === id && isMovie(role)))
+    && validCondition(c) && (c.gymMembership === null || Array.isArray(c.gymMembership.gym) && isDestination(c.gymMembership.gym)
+      && typeof c.gymMembership.name === 'string' && Number.isSafeInteger(c.gymMembership.due) && c.gymMembership.due > c.minute
+      && Number.isInteger(c.gymMembership.billingDay) && c.gymMembership.billingDay >= 1 && c.gymMembership.billingDay <= 31)
     && validAwardEntries(c) && validMovieCast(c) && validDayJob(c) && validJourney(c) && validActivity(c) && (!c.journey || !c.activity)
     && (c.outcome === null || ['credit', 'callback', 'missed', 'unprepared', 'declined', 'exhausted', 'hungry', 'consideration', 'unsuccessful'].includes(c.outcome))) return c;
   if ((c.version as number) === 1 || (c.version as number) === 2) {

@@ -87,11 +87,15 @@ try {
     await venueMarker.waitFor();
     await page.locator('.pin-current[aria-current=location]').filter({ hasText: 'Corner Café' }).waitFor();
     await local.getByRole('heading', { name: 'Corner Café' }).waitFor();
+    assert.equal(await local.getByRole('button', { name: /Order coffee or tea/ }).isEnabled(), true);
+    await load({ ...starter, minute: 7 * 60, mappedEmployers: [venue], location: venue.coordinates });
+    await local.getByText('Closed · Today 08:00–20:00').waitFor();
+    assert.equal(await local.getByRole('button', { name: /Order coffee or tea/ }).isDisabled(), true);
     await load(starter);
     await local.getByRole('button', { name: 'Sleep until rested' }).click();
     assert.equal((await stored(page)).minute, starter.minute + 480);
     await load(starter);
-    await load({ ...starter, location: 'central-library' });
+    await load({ ...starter, minute: 9 * 60, location: 'central-library' });
     await local.getByRole('button', { name: 'Browser', exact: true }).click();
     const directory = local.getByRole('region', { name: 'Location browser' });
     const filmSearch = directory.getByRole('region', { name: 'Film casting search' });
@@ -154,7 +158,7 @@ try {
     await dialogue.getByText(/I’ve hired Jamie Rivera/).waitFor();
     assert.ok((await stored(page)).staff[0].renewal);
     await dialogue.getByRole('button', { name: 'Close manager dialogue' }).click();
-    await load({ ...starter, location: 'central-library', agenciesResearched: true });
+    await load({ ...starter, minute: 9 * 60, location: 'central-library', agenciesResearched: true });
     const books = local.getByRole('region', { name: 'Acting books' });
     await books.getByRole('button', { name: 'Read at the library · Free' }).waitFor();
     await books.getByRole('button', { name: /Buy a library pass/ }).click();

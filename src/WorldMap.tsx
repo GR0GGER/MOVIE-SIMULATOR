@@ -257,7 +257,7 @@ export function WorldMap({ cityId, location, discovered, venues, travelMarkers, 
     const instance = map.current;
     if (!instance || !hasMap) return;
     const markers = [
-      ...discovered.map(id => ({ destination: id, name: placeName(cityId, id), title: placeAddress(cityId, id), icon: placeDetails[id].icon, everyday: id === 'grocery', category: '' as string, zoom: 10 })),
+      ...discovered.map(id => ({ destination: id, name: placeName(cityId, id), title: id === 'casting' ? 'Casting office · Auditions' : placeAddress(cityId, id), icon: placeDetails[id].icon, everyday: id === 'grocery', category: '' as string, zoom: 10 })),
       ...venues.map(venue => ({ destination: venue.coordinates, name: venue.name, title: undefined,
         icon: everydayKinds[venue.kind as EverydayKind]?.letter ?? 'S', everyday: true, category: '', zoom: 10 })),
       ...travelMarkers.map(venue => ({ destination: venue.coordinates, name: venue.name, title: undefined,
@@ -451,7 +451,7 @@ export function WorldMap({ cityId, location, discovered, venues, travelMarkers, 
     <details className="map-key">
       <summary>Map key</summary>
       <dl>{Object.values(everydayKinds).map(({ letter, label }) => <div key={letter}><dt>{letter}</dt><dd>{label}</dd></div>)}
-        <div><dt>✈</dt><dd>Airport</dd></div><div><dt>★</dt><dd>Confirmed award venue</dd></div>
+        <div><dt>✈</dt><dd>Airport</dd></div><div><dt>A</dt><dd>Casting office</dd></div><div><dt>★</dt><dd>Confirmed award venue</dd></div>
         <div><dt className="map-legend-key transit" aria-label="Blue dot" /><dd>Transit stop</dd></div>
       </dl>
     </details>

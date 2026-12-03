@@ -1,3 +1,4 @@
+import { venueOpen } from './venue-hours.ts';
 import { changeBalance } from './game-calendar.ts';
 import type { Career } from './career.ts';
 
@@ -11,12 +12,12 @@ export function isAtLibrary(c: Career) {
 }
 
 export function buyLibraryPass(c: Career): Career {
-  if (!isAtLibrary(c) || c.activity || c.libraryPass || c.cash < libraryPassPrice) return c;
+  if (!isAtLibrary(c) || !venueOpen(c) || c.activity || c.libraryPass || c.cash < libraryPassPrice) return c;
   return { ...changeBalance(c, -libraryPassPrice, 'Library pass'), libraryPass: true };
 }
 
 export function checkOutActingBook(c: Career): Career {
-  if (!isAtLibrary(c) || c.activity || !c.libraryPass || canReadBorrowedBook(c)) return c;
+  if (!isAtLibrary(c) || !venueOpen(c) || c.activity || !c.libraryPass || canReadBorrowedBook(c)) return c;
   return { ...c, bookDue: c.minute + libraryLoanMinutes };
 }
 

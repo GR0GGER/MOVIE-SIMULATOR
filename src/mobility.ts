@@ -27,7 +27,7 @@ export const modeNames: Record<LegMode, string> = { walk: 'On foot', bus: 'City 
 
 export const placeDetails = {
   home: { icon: '⌂' },
-  casting: { icon: '★' },
+  casting: { icon: 'A' },
   library: { icon: '▤' },
   photographer: { icon: '◉' },
   school: { icon: '🎭' },
@@ -48,7 +48,7 @@ export function placeName(city: CityId, place: Destination) {
     case 'casting': return cities[city].casting;
     case 'library': case 'central-library': return sites[city][place].name!;
     case 'photographer': return 'Portrait studio';
-    case 'school': return 'Acting school';
+    case 'school': return sites[city][place].name!;
     case 'shop': return 'Electronics shop';
     case 'post': return 'Post office';
     case 'copy': return 'Internet café';
@@ -159,7 +159,7 @@ function subwayPlan(city: CityId, from: PlaceId, to: PlaceId) {
 }
 
 export function needsStreetRoute(city: CityId, from: Destination, to: Destination) {
-  return !hasBundledTransit(city) || typeof from !== 'string' || typeof to !== 'string';
+  return !hasBundledTransit(city) || from === 'school' || to === 'school' || typeof from !== 'string' || typeof to !== 'string';
 }
 
 function downtownBusPlan(from: PlaceId, to: PlaceId): TripPlan {
@@ -203,7 +203,7 @@ function downtownBusPlan(from: PlaceId, to: PlaceId): TripPlan {
 export function tripPlan(city: CityId, from: Destination, destination: Destination, method: Transport, year = 2000): TripPlan | null {
   if (sameDestination(from, destination)) return null;
   if (isRailMode(method)) return railPlan(placePosition(city, from), placePosition(city, destination), method, year);
-  if (!hasBundledTransit(city) || typeof from !== 'string' || typeof destination !== 'string') {
+  if (!hasBundledTransit(city) || from === 'school' || destination === 'school' || typeof from !== 'string' || typeof destination !== 'string') {
     if (method !== 'walk' && method !== 'taxi') return null;
     const a = placePosition(city, from);
     const b = placePosition(city, destination);

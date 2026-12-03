@@ -1,3 +1,4 @@
+import { actingSchools } from './acting-schools.ts';
 import { expandedStarts, type ExpandedCityId } from './starter-cities.ts';
 import type { CityId } from '../cities.ts';
 import type { Coordinates, PlaceId } from '../mobility.ts';
@@ -10,7 +11,7 @@ type Site = {
   access?: Coordinates[];
 };
 
-function localSites(start: (typeof expandedStarts)[ExpandedCityId]): Record<PlaceId, Site> {
+function localSites(id: ExpandedCityId, start: (typeof expandedStarts)[ExpandedCityId]): Record<PlaceId, Site> {
   const [lon, lat] = start.home;
   // Fictional career services use separate nearby destinations so each remains selectable on the map.
   const nearby = (east: number, north: number): Site => ({ coordinates: [lon + east, lat + north], corridor: 0 });
@@ -21,12 +22,12 @@ function localSites(start: (typeof expandedStarts)[ExpandedCityId]): Record<Plac
     library, 'central-library': library,
     grocery: nearby(0.00135, 0.00055), copy: nearby(-0.00155, 0.00030),
     casting: nearby(0.00185, -0.00083), photographer: nearby(-0.00135, -0.00070),
-    school: nearby(0.00065, 0.00105), representation: nearby(0.00225, 0.00115),
+    school: { ...actingSchools[id], corridor: 0 }, representation: nearby(0.00225, 0.00115),
     shop: nearby(-0.00200, 0.00074), post: nearby(0.00046, -0.00105),
   };
 }
 
-const expandedSites = Object.fromEntries(Object.entries(expandedStarts).map(([id, start]) => [id, localSites(start)])) as Record<ExpandedCityId, Record<PlaceId, Site>>;
+const expandedSites = Object.fromEntries(Object.entries(expandedStarts).map(([id, start]) => [id, localSites(id as ExpandedCityId, start)])) as Record<ExpandedCityId, Record<PlaceId, Site>>;
 
 export const sites: Record<CityId, Record<PlaceId, Site>> = {
   'los-angeles': {
@@ -45,7 +46,7 @@ export const sites: Record<CityId, Record<PlaceId, Site>> = {
       access: [[-118.29179, 34.09079], [-118.29176, 34.09816]],
     },
     photographer: { coordinates: [-118.305603, 34.09825], corridor: 0.36 },
-    school: { coordinates: [-118.312078, 34.09825], corridor: 0.56 },
+    school: { ...actingSchools['los-angeles'], corridor: 0.56 },
     shop: { coordinates: [-118.317258, 34.09792], corridor: 0.72 },
     post: { coordinates: [-118.321466, 34.09789], corridor: 0.85 },
     copy: { coordinates: [-118.30269, 34.09828], corridor: 0.27 },
@@ -62,7 +63,7 @@ export const sites: Record<CityId, Record<PlaceId, Site>> = {
       name: 'Hunts Point Library', address: '877 Southern Boulevard, The Bronx',
     },
     photographer: { coordinates: [-73.896525, 40.82113], corridor: 0.36 },
-    school: { coordinates: [-73.903738, 40.823], corridor: 0.56 },
+    school: { ...actingSchools['new-york'], corridor: 0.56 },
     shop: { coordinates: [-73.910134, 40.82468], corridor: 0.72 },
     post: { coordinates: [-73.914859, 40.82435], corridor: 0.85 },
     copy: { coordinates: [-73.892718, 40.82082], corridor: 0.27 },

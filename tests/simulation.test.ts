@@ -170,7 +170,7 @@ test('browser and agency applications require a computer and internet at the cur
   assert.deepEqual(placePosition(home.city, 'home'), [-118.24655, 34.04293]);
   assert.equal(canBrowse({ ...home, computer: true }), false);
   assert.equal(canBrowse({ ...home, computer: true, internet: true }), true);
-  assert.equal(canBrowse({ ...home, location: 'library' }), true);
+  assert.equal(canBrowse({ ...home, minute: 12 * 60, location: 'library' }), true);
   const c = { ...home, agenciesResearched: true, portfolio: { ...home.portfolio, resume: true, headshot: true, reel: true } };
   assert.strictEqual(applyForRepresentation(c, agencies[0]), c);
   assert.strictEqual(startActivity(home, 'agencyResearch'), home);
@@ -181,7 +181,7 @@ test('a talented unknown can get a meeting and sign an agent; eligibility and pa
   const { agencies, agencyTier, applyForRepresentation, respondToOffer } = await import('../src/representation.ts');
   const { readForRole } = await import('../src/career.ts');
   const home = createCareer('los-angeles', 1996);
-  const base = { ...home, location: 'library' as const, agenciesResearched: true, character: { ...home.character, acting: 88 },
+  const base = { ...home, minute: 12 * 60, location: 'library' as const, agenciesResearched: true, character: { ...home.character, acting: 88 },
     portfolio: { ...home.portfolio, resume: true, headshot: true, reel: true } };
   const agency = agencies[0];
   let signed = base as Career;
@@ -313,14 +313,16 @@ test('acting books require a library or active loan, and cannot train Acting bey
   const { buyLibraryPass, checkOutActingBook, libraryPassPrice } = await import('../src/acting-development.ts');
   const base = createCareer('los-angeles', 2000);
   assert.strictEqual(startActivity(base, 'readActing'), base);
-  let reader: Career = { ...base, location: 'central-library' };
+  const openLibrary = { ...base, minute: 9 * 60, location: 'central-library' as const };
+  assert.strictEqual(startActivity({ ...openLibrary, minute: base.minute }, 'readActing').activity, null);
+  let reader: Career = { ...checkOutActingBook(buyLibraryPass(openLibrary)), location: 'home' };
   for (let session = 0; session < 13; session++) {
     const study = startActivity(reader, 'readActing');
     reader = elapse(study, study.activity!.remaining);
     if (session === 11) assert.ok(Math.abs(reader.character.acting - 5.48) < 1e-10);
   }
   assert.ok(Math.abs(reader.character.acting - 5.52) < 1e-10);
-  const library = { ...base, location: 'central-library' as const, character: { ...base.character, acting: 24.99 } };
+  const library = { ...openLibrary, character: { ...base.character, acting: 24.99 } };
   const study = startActivity(library, 'readActing');
   const capped = elapse(study, study.activity!.remaining);
   assert.equal(capped.character.acting, 25);
@@ -879,4 +881,48 @@ test('underground travel cannot discover surface destinations on the same coordi
   const trip = startJourney(boarding, end, 'subway', plan);
   assert.ok(trip.journey);
   assert.equal(tick(trip).discovered.includes('grocery'), false);
+});
+
+test('strength training maintains muscle, fitness protects stamina, and sustained low fullness reduces body mass', async () => {
+  const { recordWorkout, trainingWeek, updateCondition } = await import('../src/conditioning.ts');
+  const start = createCareer('hamburg', 2000);
+  const monday = 2 * day;
+  const base: Career = { ...start, minute: monday + 10 * 60, character: { ...start.character, muscle: 32, weight: 75 } };
+  const skipped = { ...base, condition: { ...base.condition, trainingWeek: trainingWeek(base) } };
+  let trained = skipped;
+  for (const offset of [0, 2, 4]) trained = recordWorkout({ ...trained, minute: base.minute + offset * day });
+  assert.equal(trained.condition.sessions, 3);
+  assert.equal(updateCondition({ ...trained, minute: monday + 7 * day }).character.muscle, trained.character.muscle);
+  assert.ok(updateCondition({ ...skipped, minute: monday + 7 * day }).character.muscle < 32);
+  const acting: Career = { ...base, minute: base.minute + 1, activity: { id: 'training', remaining: 600 } };
+  const fit = updateCondition({ ...acting, character: { ...acting.character, fitness: 90 } });
+  assert.ok(fit.condition.stamina > updateCondition(acting).condition.stamina);
+  assert.ok(fit.character.rested < updateCondition({ ...acting, activity: null }).character.rested);
+  const underfed = updateCondition({ ...base, condition: { ...base.condition, lowFuelMinutes: 719 },
+    character: { ...base.character, hunger: 51 } });
+  assert.ok(underfed.character.muscle < base.character.muscle && underfed.character.fat < base.character.fat);
+  assert.ok(underfed.character.weight < base.character.weight);
+});
+
+test('venue actions respect opening times and gym renewal debits the calendar ledger', async () => {
+  const { gymPrice, joinGym } = await import('../src/venue-services.ts');
+  const { venueOpen } = await import('../src/venue-hours.ts');
+  const base = createCareer('hamburg', 2000);
+  const gym = { kind: 'gym' as const, name: 'Local Gym', coordinates: [10, 53] as [number, number] };
+  const club = { kind: 'nightclub' as const, name: 'Local Club', coordinates: [10.01, 53] as [number, number] };
+  const venues = { ...base, mappedEmployers: [gym, club] };
+  const closed = { ...venues, location: gym.coordinates, minute: 7 * 60 };
+  assert.strictEqual(joinGym(closed), closed);
+  const member = joinGym({ ...closed, minute: 9 * 60 });
+  assert.equal(member.cash, base.cash - gymPrice);
+  assert.ok(startActivity(member, 'workout').activity);
+  const renewal = advance(member, member.gymMembership!.due - member.minute);
+  assert.ok(renewal.ledger.some(event => event.label === 'Gym membership renewal' && event.amount === -gymPrice));
+  const inside = { ...venues, location: club.coordinates, minute: day + 3 * 60 };
+  assert.ok(venueOpen(inside));
+  assert.equal(venueOpen({ ...inside, minute: day + 4 * 60 }), false);
+  const networking = startActivity(inside, 'socialise');
+  const finished = elapse(networking, networking.activity!.remaining);
+  assert.equal(finished.condition.contacts, 1);
+  assert.strictEqual(startActivity(finished, 'socialise'), finished);
 });

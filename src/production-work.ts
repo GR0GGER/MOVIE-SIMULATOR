@@ -1,3 +1,4 @@
+import { staminaFactor } from './conditioning.ts';
 import { hungerAppointmentMessage, isTooHungry } from './career-access.ts';
 import type { Career } from './career.ts';
 import { roles, type Role } from './career-data.ts';
@@ -160,7 +161,7 @@ export function finishProductionWork(c: Career, id: string): Career {
   const late = c.minute - work.duration > work.when;
   const ready = preparationScore(cast.work!);
   const chemistry = cast.work!.filter(item => ['table', 'rehearsal', 'shoot', 'location'].includes(item.kind) && item.status === 'Completed').length;
-  const score = clamp(c.character.acting * .50 + ready * .27 + c.character.rested * .15
+  const score = clamp(c.character.acting * staminaFactor(c) * .50 + ready * .27 + c.character.rested * .15
     + c.character.fitness * .08 - c.character.hunger * .07 - c.standing.stress * .10
     + chemistry * 3 + 25 - (work.difficulty ?? 25) * .22 - (late ? 12 : 0));
   const evaluated = isShoot(work) || isPost(work);

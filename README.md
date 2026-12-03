@@ -98,3 +98,11 @@ Use **Rail travel** in the Current location panel or select a station on the map
 **Surface rail** shows surface and elevated tracks. **Underground rail** shows the tunnel network. Tunnel legs have distinct map styling, underground entry and exit phases, and no street-level venue discovery. Some city and intercity trains also use tunnels.
 
 Every starting city has access to a supported rail corridor, sometimes via a ground connection. Towns such as Park City have no in-town passenger railway, and cities without a subway use their actual surface services. Coverage is a selection of real routes, with station coordinates, some mapped geometry, and approximate track alignment elsewhere. The bundled Bronx subway shapes use the October 2019 MTA feed. Timings, waiting periods and fares are simulated. Some routes have opening-year gates, including the Los Angeles Gold and Expo lines and the change to London St Pancras for Eurostar.
+
+### Fitness and location services
+
+Fitness affects stamina during acting, shifts, and other demanding activities. Character shows stamina, muscle, fat, and weekly gym sessions. Three strength sessions per Monday–Sunday week maintain muscle above the playtest’s 30 kg threshold. Extended time below 50% fullness reduces fat and muscle. The progression uses resistance-training and energy-deficit research for direction, with game-tuned thresholds and rates. [ACSM resistance training guidance](https://doi.org/10.1249/MSS.0b013e3181915670) · [Energy deficit and lean mass study](https://pubmed.ncbi.nlm.nih.gov/26817506/)
+
+Arrive at a mapped venue to use its services during opening hours. Cafés serve food and drinks, salons offer haircuts, gyms sell monthly memberships, and nightclubs offer dancing, drinks, and networking. The Calendar shows the next gym renewal. Opening hours follow simulated venue-type schedules with weekday and weekend differences, including overnight nightclub hours. Booked auditions and representation meetings have their own schedules. Acting-school names and addresses reference real campuses. Campus pins and year-specific operating details are approximate.
+
+The map uses an **A** marker for the local casting office, including Hamburg Casting. A **★** marks a confirmed award or festival venue where the player can check in for accepted participation.

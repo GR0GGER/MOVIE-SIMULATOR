@@ -1,3 +1,4 @@
+import { gymPrice } from './venue-services.ts';
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { awardCalendar } from './awards.ts';
@@ -27,6 +28,9 @@ export function CalendarView({ career, focus }: { career: Career; focus?: number
     ...awardCalendar(career, firstMinute, lastMinute),
   ];
   if (month > career.rentThrough) events.push({ minute: firstMinute, label: 'Rent due', amount: -monthlyRent(career.city) });
+  if (career.gymMembership && career.gymMembership.due >= firstMinute && career.gymMembership.due < lastMinute) {
+    events.push({ minute: career.gymMembership.due, label: 'Gym membership renewal', amount: -gymPrice, detail: career.gymMembership.name });
+  }
   for (const contract of career.staff) {
     if (contract.renewal === null) continue;
     const job = jobById(contract.job);
