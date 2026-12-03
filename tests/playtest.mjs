@@ -88,7 +88,7 @@ try {
     await page.locator('.pin-current[aria-current=location]').filter({ hasText: 'Corner Café' }).waitFor();
     await local.getByRole('heading', { name: 'Corner Café' }).waitFor();
     assert.equal(await local.getByRole('button', { name: /Order coffee or tea/ }).isEnabled(), true);
-    await load({ ...starter, minute: 7 * 60, mappedEmployers: [venue], location: venue.coordinates });
+    await load({ ...starter, minute: 7 * 60, lastWake: 7 * 60, mappedEmployers: [venue], location: venue.coordinates });
     await local.getByText('Closed · Today 08:00–20:00').waitFor();
     assert.equal(await local.getByRole('button', { name: /Order coffee or tea/ }).isDisabled(), true);
     await load(starter);
