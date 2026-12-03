@@ -73,6 +73,23 @@ try {
     });
     const starter = await stored(page);
     const local = page.getByRole('region', { name: 'Current location' });
+    const reply = starter.minute + 1;
+    const application = { agency: 'local', reply, decision: 'invited', meeting: 'pending' };
+    await load({ ...starter, second: 59, representation: [application] });
+    const callback = page.getByRole('dialog', { name: 'Call from Ethan Miller' });
+    await callback.getByText(/Thanks for sending me your portfolio/).waitFor();
+    assert.equal(await callback.evaluate(dialog => dialog.matches(':modal')), true);
+    await callback.getByRole('img', { name: 'Ethan Miller' }).waitFor();
+    await callback.getByRole('button', { name: /check the address later/ }).click();
+    assert.equal((await stored(page)).representation[0].replyHeard, true);
+    await page.getByRole('navigation', { name: 'Player menu' }).getByRole('button', { name: 'Phone' }).click();
+    await page.getByRole('button', { name: /Replay Ethan/ }).click();
+    await callback.getByRole('button', { name: 'Thanks, show me the office' }).click();
+    await callback.waitFor({ state: 'hidden' });
+    assert.ok((await stored(page)).discovered.includes('representation'));
+    await load({ ...starter, minute: reply, representation: [{ ...application, decision: 'rejected' }] });
+    await callback.getByText(/pass on representation for now/).waitFor();
+    await callback.getByRole('button', { name: 'Thanks for letting me know' }).click();
     const hungerBar = page.getByRole('meter', { name: 'Hunger' });
     for (const [hunger, level] of [[59, 'normal'], [60, 'warning'], [80, 'locked']]) {
       await load({ ...starter, character: { ...starter.character, hunger } });

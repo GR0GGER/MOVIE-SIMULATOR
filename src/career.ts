@@ -703,7 +703,7 @@ export function parseCareer(input: unknown): Career {
     && (c.agentAgreement === null || agencyById(c.agentAgreement)?.kind === 'agent')
     && (c.managerAgreement === null || agencyById(c.managerAgreement)?.kind === 'manager')
     && Array.isArray(c.representation) && c.representation.every(app => app && !!agencyById(app.agency)
-      && Number.isSafeInteger(app.reply) && ['invited', 'rejected'].includes(app.decision)
+      && Number.isSafeInteger(app.reply) && (app.replyHeard === undefined || typeof app.replyHeard === 'boolean') && ['invited', 'rejected'].includes(app.decision)
       && ['pending', 'offered', 'rejected', 'signed', 'declined'].includes(app.meeting))
     && Array.isArray(c.staff) && c.staff.every(contract => contract && !!jobById(contract.job)
       && Number.isSafeInteger(contract.applicantsAt) && (contract.renewal === null || Number.isSafeInteger(contract.renewal)))

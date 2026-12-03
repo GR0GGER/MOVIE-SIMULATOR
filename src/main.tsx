@@ -1,3 +1,4 @@
+import { EthanDialogue } from './EthanDialogue.tsx';
 import { venueHours, venueKind } from './venue-hours.ts';
 import { canUseService, gymPrice, joinGym, venueServices, type VenueService } from './venue-services.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -89,7 +90,12 @@ function Game() {
   const journey = career?.journey;
   const activity = career?.activity;
   const speed = career?.speed ?? 1;
-  const playing = !!career && !choosing && !paused;
+  const [replayEthan, setReplayEthan] = useState(false);
+  const ethan = career?.representation.find(record => record.agency === 'local');
+  const ethanDue = !!career && !!ethan && career.minute >= ethan.reply;
+  const ethanOpen = !choosing && !managerOpen && !!career?.phoneOwned && ethanDue &&
+    (replayEthan || !ethan.replyHeard && ethan.meeting === 'pending');
+  const playing = !!career && !choosing && !paused && !ethanOpen;
   const [message, setMessage] = useState('');
   const upload = useRef<HTMLInputElement>(null);
   const panel = useRef<HTMLElement>(null);
@@ -179,6 +185,11 @@ function Game() {
     }
   }
 
+  function closeEthan() {
+    setReplayEthan(false);
+    update(c => ({ ...c, representation: c.representation.map(record =>
+      record.agency === 'local' && record.reply === ethan?.reply ? { ...record, replyHeard: true } : record) }));
+  }
   function planVisit(place: PlaceId) {
     update(current => discover(current, place));
     selectPlace(place);
@@ -188,7 +199,7 @@ function Game() {
     else update(current => startActivity(current, id, { role }));
   }
   function begin(city: CityId) {
-    setCityQuery(''); setFlightTarget('');
+    setCityQuery(''); setFlightTarget(''); setReplayEthan(false); setManagerOpen(false);
     setCareer(createCareer(city, 2000)); setChoosing(false); setDestination(null); setBrowserAt(null); setPaused(false); setMenu('character'); setTab('overview'); setCompany(''); setQuery(''); setMessage('');
   }
   function exportSave() {
@@ -203,7 +214,7 @@ function Game() {
     if (!file) return;
     try {
       if (file.size > 1048576) throw new Error('Save file is too large.');
-      setCareer(parseCareer(JSON.parse(await file.text()))); setChoosing(false); setDestination(null); setBrowserAt(null); setMenu('character'); setTab('overview'); setMessage('Save loaded.');
+      setCareer(parseCareer(JSON.parse(await file.text()))); setReplayEthan(false); setManagerOpen(false); setChoosing(false); setDestination(null); setBrowserAt(null); setMenu('character'); setTab('overview'); setMessage('Save loaded.');
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Could not load save.'); }
   }
 
@@ -573,6 +584,10 @@ function Game() {
                 <h2>{career.mobile ? devices.mobile.title : devices.basic.title}</h2>
                 {career.manager && <button className="secondary" onClick={() => setManagerOpen(true)}>Call your manager</button>}
                 <p className="action-note">Calls and SMS.{career.mobile && ' WAP access to the casting bulletin.'}</p>
+                {ethan && <article className="listing"><strong>Ethan Miller</strong>
+                  {ethanDue ? <button className="secondary" onClick={() => setReplayEthan(true)}>Replay Ethan’s callback</button>
+                    : <small>Portfolio under review · Callback {dated(career.year, ethan.reply)} at {clock(ethan.reply % 1440)}</small>}
+                </article>}
                 <div className="phone-actions">
                   <button className="secondary" disabled={busy || career.cash < 10 || career.smsAt !== null} onClick={() => doWork('sms')}>Text casting information · $0.10</button>
                 </div>
@@ -670,6 +685,8 @@ function Game() {
       <div className="travel-panel-artwork" aria-hidden="true" />
       <p role="status">{travelLabel}</p>
     </aside>}
+    {ethanOpen && ethan && <EthanDialogue key={ethan.reply} application={ethan} onClose={closeEthan}
+      onVisit={() => { closeEthan(); planVisit('representation'); }} />}
     {career?.manager && managerOpen && <ManagerDialogue career={career} onUpdate={update} onClose={() => setManagerOpen(false)} />}
   </div>;
 }

@@ -34,7 +34,7 @@ export const tierExpectations = [
 ];
 export const tierNames = ['Small local', 'Boutique', 'Established', 'Major', 'Elite'];
 export type Agency = typeof agencies[number];
-export type RepresentationApplication = { agency: Agency['id']; reply: number; decision: 'invited' | 'rejected'; meeting: 'pending' | 'offered' | 'rejected' | 'signed' | 'declined' };
+export type RepresentationApplication = { agency: Agency['id']; reply: number; decision: 'invited' | 'rejected'; meeting: 'pending' | 'offered' | 'rejected' | 'signed' | 'declined'; replyHeard?: boolean };
 export const agencyById = (id: string) => agencies.find(agency => agency.id === canonicalAgencyId(id));
 
 export const agencyTier = (c: Career) => c.agentAgreement ? agencyById(c.agentAgreement)?.tier ?? 0 : c.agent ? 3 : 0;
