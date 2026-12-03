@@ -5,6 +5,7 @@ import { AgentPortrait } from './AgentPortrait.tsx';
 import { actingBookCap, bookStudyGain, buyLibraryPass, canReadBorrowedBook, checkOutActingBook,
   isAtLibrary, libraryPassPrice, makeResumeValue, resumeValue } from './acting-development.ts';
 import { dayJobAt, dayJobRole, leaveDayJob, recordEmployer, shiftBlock, shiftPay, takeDayJob } from './day-jobs.ts';
+import { AwardsView } from './AwardsView.tsx';
 import { CalendarView } from './CalendarView.tsx';
 import { movieReviewStatus } from './movie-production.ts';
 import { MoviesView } from './MoviesView.tsx';
@@ -61,7 +62,7 @@ function Game() {
   const [managerOpen, setManagerOpen] = useState(false);
   const [groceryAmount, setGroceryAmount] = useState('10');
   const [menu, setMenu] = useState<'character' | 'phone'>('character');
-  const [tab, setTab] = useState<'overview' | 'portfolio' | 'calendar' | 'movies'>('overview');
+  const [tab, setTab] = useState<'overview' | 'portfolio' | 'calendar' | 'movies' | 'awards'>('overview');
   const [browserAt, setBrowserAt] = useState<PlaceId | null>(null);
   const [query, setQuery] = useState('');
   const [company, setCompany] = useState('');
@@ -455,7 +456,7 @@ function Game() {
           </section>}
           <section className="assignment career-panel" ref={panel} tabIndex={-1} aria-label={menu === 'phone' ? 'Phone' : 'Character'}>
             {menu === 'character' && <nav className="career-nav" aria-label="Character sub-tabs">
-              {(['overview', 'portfolio', 'calendar', 'movies'] as const).map(tool =>
+              {(['overview', 'portfolio', 'calendar', 'movies', 'awards'] as const).map(tool =>
                 <button key={tool} aria-pressed={tab === tool} onClick={() => setTab(tool)}>{tool[0].toUpperCase()}{tool.slice(1)}</button>)}
             </nav>}
             <div className="assignment-body">
@@ -486,6 +487,7 @@ function Game() {
                   {getInvitation(career, app) && <button className="text-button" onClick={() => openCalendar()}>View invitation <ArrowRight size={14} /></button>}
                 </article>) : <p className="action-note">No messages yet.</p>}
               </>}
+              {menu === 'character' && tab === 'awards' && <AwardsView career={career} update={update} openCalendar={openCalendar} />}
               {menu === 'character' && tab === 'movies' && <MoviesView career={career} update={update} openCalendar={openCalendar} planVisit={planVisit} />}
               {menu === 'character' && tab === 'portfolio' && <>
                 <h2>Portfolio</h2>

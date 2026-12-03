@@ -592,3 +592,44 @@ test('financing cancellation clears a production’s appointments without granti
   assert.equal(cancelled.portfolio.credits, 0);
   assert.equal(advance(cancelled, 180 * day).movieCast[0].result, undefined);
 });
+
+test('all requested award series obey their historical edition years and naming', async () => {
+  const { awardEdition, awardEvents, awardName } = await import('../src/awards.ts');
+  assert.equal(awardEvents.length, 45);
+  assert.equal(new Set(awardEvents.map(event => event.id)).size, 45);
+  for (const event of awardEvents) {
+    assert.equal(awardEdition(2000, event.id, event.since - 1), null);
+    assert.ok(awardEdition(2000, event.id, event.since));
+    if ('until' in event && event.until) {
+      assert.ok(awardEdition(2000, event.id, event.until));
+      assert.equal(awardEdition(2000, event.id, event.until + 1), null);
+    }
+  }
+  assert.equal(awardEdition(2000, 'bafta-rising-star', 2000), null);
+  assert.equal(awardEdition(2000, 'cannes', 2020), null);
+  assert.equal(awardName(awardEdition(2000, 'sag', 2025)!.event, 2025), 'Screen Actors Guild Awards');
+  assert.equal(awardName(awardEdition(2000, 'sag', 2026)!.event, 2026), 'Actor Awards');
+});
+
+test('Calendar shows only accepted invitations, correctly spans festival dates, and removes withdrawals', async () => {
+  const { awardCalendar, awardEdition, awardInvitations, respondToAward } = await import('../src/awards.ts');
+  const c = createCareer('los-angeles', 2000);
+  assert.deepEqual(awardCalendar(c, 0, 366 * day), []);
+  assert.deepEqual(awardInvitations(c), []);
+  assert.equal(respondToAward(c, 'oscars', 2000, true), c);
+
+  const esteemed = { ...c, portfolio: { ...c.portfolio, credits: 12 }, standing: { ...c.standing, fame: 75, acclaim: 65 } };
+  assert.ok(awardInvitations(esteemed).some(invitation => invitation.event.id === 'demille'));
+  assert.deepEqual(awardCalendar(esteemed, 0, 366 * day), []);
+  const accepted = respondToAward(esteemed, 'demille', 2000, true);
+  assert.equal(respondToAward(accepted, 'demille', 2000, true), accepted);
+  const loaded = parseCareer(JSON.parse(JSON.stringify(accepted)));
+  assert.deepEqual(awardCalendar(loaded, 0, 366 * day).map(event => event.label), ['Cecil B. DeMille Award']);
+  assert.deepEqual(awardCalendar(respondToAward(loaded, 'demille', 2000, false), 0, 366 * day), []);
+
+  const edition = awardEdition(2000, 'sundance', 2000)!;
+  const festival = parseCareer({ ...c, awardEntries: [{ event: 'sundance', year: 2000, role: 'last-take', accepted: true }] });
+  assert.equal(awardCalendar(festival, edition.start, edition.end).length, 10);
+  assert.equal(awardCalendar(festival, edition.end, edition.end + day)[0].label, 'Sundance Film Festival');
+  assert.throws(() => parseCareer({ ...c, awardEntries: [{ event: 'tribeca', year: 2000, role: 'last-take', accepted: true }] }));
+});

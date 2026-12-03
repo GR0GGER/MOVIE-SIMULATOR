@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { awardCalendar } from './awards.ts';
 import { dated, roleById, type Career } from './career.ts';
 import { dateForMonth, day, gameDate, minuteOn, monthKey, monthlyRent, type FinancialEvent } from './game-calendar.ts';
 import { isWeekday, shiftEnd, shiftPay, shiftStart } from './day-jobs.ts';
@@ -21,7 +22,10 @@ export function CalendarView({ career, focus }: { career: Career; focus?: number
   const days = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
   const firstMinute = minuteOn(career.year, first);
   const lastMinute = firstMinute + days * day;
-  const events: FinancialEvent[] = career.ledger.filter(event => event.minute >= firstMinute && event.minute < lastMinute);
+  const events: FinancialEvent[] = [
+    ...career.ledger.filter(event => event.minute >= firstMinute && event.minute < lastMinute),
+    ...awardCalendar(career, firstMinute, lastMinute),
+  ];
   if (month > career.rentThrough) events.push({ minute: firstMinute, label: 'Rent due', amount: -monthlyRent(career.city) });
   for (const contract of career.staff) {
     if (contract.renewal === null) continue;

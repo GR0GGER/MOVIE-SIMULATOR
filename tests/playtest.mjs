@@ -195,9 +195,24 @@ try {
     await movie.getByRole('button', { name: 'Show in Calendar' }).click();
     await calendar.getByText(/Night Shift · 09:00 · Casting office/).waitFor();
 
+    await load({ ...starter, portfolio: { ...starter.portfolio, credits: 12 },
+      standing: { ...starter.standing, acclaim: 60, fame: 75 } });
+    await scope.getByRole('button', { name: 'Calendar' }).click();
+    assert.equal(await calendar.getByText('Cecil B. DeMille Award', { exact: true }).count(), 0);
+    await scope.getByRole('button', { name: 'Awards' }).click();
+    const award = page.getByRole('region', { name: 'Awards and festivals' }).locator('article').filter({ hasText: 'Cecil B. DeMille Award' });
+    await award.getByRole('button', { name: 'Confirm participation' }).click();
+    await award.getByRole('button', { name: 'Show in Calendar' }).click();
+    await calendar.getByRole('heading', { name: 'Jan 6, 2000' }).waitFor();
+    await calendar.getByText('Cecil B. DeMille Award · Beverly Hills, USA · Honoree', { exact: true }).waitFor();
+    await scope.getByRole('button', { name: 'Awards' }).click();
+    await award.getByRole('button', { name: 'Withdraw participation' }).click();
+    await scope.getByRole('button', { name: 'Calendar' }).click();
+    assert.equal(await calendar.getByText(/Cecil B\. DeMille Award/).count(), 0);
+
     await page.setViewportSize({ width: 390, height: 844 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    console.log('Offline Chromium passed the calendar, location discovery, grocery stock, day jobs, fatigue, manager recruitment, acting books, résumé scoring, IMDb-linked agent scouting, and movie contracts.');
+    console.log('Offline Chromium passed the calendar, location discovery, grocery stock, day jobs, fatigue, manager recruitment, acting books, résumé scoring, IMDb-linked agent scouting, movie contracts, and awards participation.');
   }
   assert.deepEqual(errors, []);
 } finally {

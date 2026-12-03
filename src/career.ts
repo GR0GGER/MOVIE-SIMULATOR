@@ -22,6 +22,8 @@ import { actorSchedule, castingPeriod, isMovie, movieReviewStatus, productionCan
 import { conflicts, defaultTerms, finishProductionWork, initialStanding, isShoot, roleScale, scheduleWork, settleProduction,
   workBlock, workLocation, type ContractTerms } from './production-work.ts';
 
+import { validAwardEntries, type AwardEntry } from './awards.ts';
+
 export type Speed = 1 | 2 | 3 | 10;
 type ActivityId = 'phone' | 'research' | 'wap' | 'resume' | 'headshot' | 'training' | 'computer' | 'mobile' | 'audition' | 'apply' | 'rest' | 'eat' | 'sms' | 'internet' | 'showreel' | 'agencyResearch' | 'agencyMeeting' | 'legalReview' | 'fitnessTraining' | 'readActing' | 'agentScout' | 'dayShift' | 'production' | 'sides';
 type Activity = { id: ActivityId; remaining: number; role?: string; bold?: boolean };
@@ -61,6 +63,7 @@ type Character = { rested: number; hunger: number; fitness: number; weight: numb
 const starterCharacter: Character = { rested: 90, hunger: 20, fitness: 45, weight: 72, muscle: 29, fat: 14, acting: 5 };
 
 export type Career = {
+  awardEntries: AwardEntry[];
   movieCast: MovieCast[]; discoveredFilms: string[]; standing: typeof initialStanding;
   dayJob: DayJob | null; mappedEmployers: MappedEmployer[];
   libraryPass: boolean; bookDue: number | null; agentLeadIds: string[]; agentScoutedAt: number | null;
@@ -81,7 +84,7 @@ export type Career = {
 
 export function createCareer(city: CityId, year: Year): Career {
   return {
-    version: 4, movieCast: [], discoveredFilms: [], standing: { ...initialStanding }, dayJob: null, mappedEmployers: [], libraryPass: false, bookDue: null, agentLeadIds: [], agentScoutedAt: null, creditsEarned: [], calendarOrigin: 'current', lastWake: 480, lastWakeSecond: 0, mappedGroceries: [], foodStock: 0,
+    version: 4, awardEntries: [], movieCast: [], discoveredFilms: [], standing: { ...initialStanding }, dayJob: null, mappedEmployers: [], libraryPass: false, bookDue: null, agentLeadIds: [], agentScoutedAt: null, creditsEarned: [], calendarOrigin: 'current', lastWake: 480, lastWakeSecond: 0, mappedGroceries: [], foodStock: 0,
     rentThrough: monthKey(gameDate(year, 0)), rentArrears: 0,
     ledger: [{ minute: 0, label: 'Rent prepaid', amount: 0, detail: `Rent $${monthlyRent(city) / 100}` }],
     internet: false, agenciesResearched: false, agentAgreement: null, managerAgreement: null,
@@ -463,7 +466,7 @@ function wrapCompletedRole(c: Career, workId: string): Career {
   if (!shoots.some(work => work.status === 'Completed')) return c;
   const pay = cast.contract.pay;
   const advance = Math.round((pay.gross - pay.agent - pay.manager) * (cast.terms?.advance ?? 0) / 100);
-  const wrapped = { ...c, movieCast: c.movieCast.map(item => item === cast ? { ...item, wrappedAt: c.minute } : item) };
+  const wrapped = { ...c, awardEntries: c.awardEntries ?? [], movieCast: c.movieCast.map(item => item === cast ? { ...item, wrappedAt: c.minute } : item) };
   return creditRole(wrapped, roleById(cast.role)!, pay, c.minute, advance);
 }
 
@@ -477,7 +480,7 @@ export function negotiateMovieContract(c: Career, role: Role, priority: 'pay' | 
   const terms: ContractTerms = { premium: Math.max(0, leverage - (logistics ? 3 : 0)), advance: logistics ? 50 : tier >= 2 ? 35 : 20,
     travel: (scale >= 2 ? 6000 + tier * 1500 : 2000) * (logistics ? 2 : 1), bonus: scale >= 2 ? Math.round((role.pay ?? 12500) * .1) : 0,
     participation: scale === 3 && tier >= 4 && c.legalBrief ? 1 : 0, sequel: scale === 3 };
-  return { ...c, movieCast: c.movieCast.map(item => item === cast ? { ...item, terms } : item) };
+  return { ...c, awardEntries: c.awardEntries ?? [], movieCast: c.movieCast.map(item => item === cast ? { ...item, terms } : item) };
 }
 
 export function declineMovieRole(c: Career, role: Role): Career {
@@ -591,7 +594,7 @@ export function parseCareer(input: unknown): Career {
     ? { ...source, version: 4, second: 0, speed: 1, journey: null, activity: null,
       discovered: source.location === 'casting' || source.appointment ? ['home', 'casting'] : ['home'] }
     : source;
-  if (c.version === 4) c = { ...c, movieCast: c.movieCast ?? [], discoveredFilms: c.discoveredFilms ?? [], standing: { ...initialStanding, ...c.standing }, dayJob: c.dayJob ?? null, mappedEmployers: c.mappedEmployers ?? [], libraryPass: c.libraryPass ?? false, bookDue: c.bookDue ?? null,
+  if (c.version === 4) c = { ...c, awardEntries: c.awardEntries ?? [], movieCast: c.movieCast ?? [], discoveredFilms: c.discoveredFilms ?? [], standing: { ...initialStanding, ...c.standing }, dayJob: c.dayJob ?? null, mappedEmployers: c.mappedEmployers ?? [], libraryPass: c.libraryPass ?? false, bookDue: c.bookDue ?? null,
     agentLeadIds: c.agentLeadIds ?? [], agentScoutedAt: c.agentScoutedAt ?? null, character: c.character ?? { ...starterCharacter },
     creditsEarned: c.creditsEarned ?? [], lastWakeSecond: c.lastWakeSecond ?? 0,
     mappedGroceries: c.mappedGroceries ?? [], phoneOwned: c.phoneOwned ?? true, smsAt: c.smsAt ?? null, internet: c.internet ?? Boolean(c.computer),
@@ -686,7 +689,7 @@ export function parseCareer(input: unknown): Career {
       return Number.isSafeInteger(value) && value >= 0 && (key === 'fans' || value <= 100);
     })
     && Array.isArray(c.discoveredFilms) && c.discoveredFilms.every(id => typeof id === 'string' && roles.some(role => role.id === id && isMovie(role)))
-    && validMovieCast(c) && validDayJob(c) && validJourney(c) && validActivity(c) && (!c.journey || !c.activity)
+    && validAwardEntries(c) && validMovieCast(c) && validDayJob(c) && validJourney(c) && validActivity(c) && (!c.journey || !c.activity)
     && (c.outcome === null || ['credit', 'callback', 'missed', 'unprepared', 'declined', 'exhausted', 'consideration', 'unsuccessful'].includes(c.outcome))) return c;
   if ((c.version as number) === 1 || (c.version as number) === 2) {
     const legacy = c as unknown as { version: number; city?: unknown; stage?: unknown };
