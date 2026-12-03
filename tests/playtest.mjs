@@ -156,6 +156,16 @@ try {
       const card = local.locator('article').filter({ hasText: name });
       await card.getByText(`Unlocks at Acting ${level}`, { exact: true }).waitFor();
     }
+    for (const [site, name] of [
+      [{ location: 'home', computer: true, internet: true }, 'Skid Row starter apartment'],
+      [{ location: 'copy' }, 'Internet café'],
+    ]) {
+      await load({ ...starter, ...site });
+      await local.getByRole('heading', { name, exact: true }).waitFor();
+      await local.getByRole('button', { name: 'Browser', exact: true }).click();
+      await input.fill('the perfect storm');
+      await filmSearch.getByText('The Perfect Storm', { exact: true }).waitFor();
+    }
     await load({ ...starter, location: 'copy', character: { ...starter.character, acting: 12 } });
     const resume = local.getByRole('region', { name: 'Résumé desk' });
     await resume.getByRole('button', { name: 'Write a résumé' }).click();
