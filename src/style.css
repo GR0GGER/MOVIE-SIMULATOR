@@ -285,3 +285,7 @@ button:disabled { opacity: .53; cursor: default; }
 
 .production-details h4 { margin: 1.15rem 0 0.45rem; }
 .production-details > .text-button { margin-top: 0.5rem; }
+
+.film-search-role { margin-top: 0.4rem; padding-top: 0.4rem; border-top: 1px solid var(--border); }
+.film-search-role details { margin-top: 0.35rem; }
+.film-search-role summary { cursor: pointer; }

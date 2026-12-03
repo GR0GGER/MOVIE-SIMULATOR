@@ -6,6 +6,7 @@ import { actingBookCap, bookStudyGain, buyLibraryPass, canReadBorrowedBook, chec
   isAtLibrary, libraryPassPrice, makeResumeValue, resumeValue } from './acting-development.ts';
 import { dayJobAt, dayJobRole, leaveDayJob, recordEmployer, shiftBlock, shiftPay, takeDayJob } from './day-jobs.ts';
 import { AwardsView } from './AwardsView.tsx';
+import { FilmSearch } from './FilmSearch.tsx';
 import { CalendarView } from './CalendarView.tsx';
 import { movieReviewStatus } from './movie-production.ts';
 import { MoviesView } from './MoviesView.tsx';
@@ -431,6 +432,7 @@ function Game() {
                     <button className="secondary" disabled={busy || career.agenciesResearched} onClick={() => doWork('agencyResearch')}>
                       {career.agenciesResearched ? 'Agencies researched' : 'Research talent agencies and managers'}</button>
                   </div>
+                  {isAtLibrary(career) && <FilmSearch career={career} listing={role => listing(career, role)} />}
                   <h3>Local directory</h3>
                   <div className="directory-actions">
                     {(['photographer', 'school', 'shop', 'post', 'copy', 'grocery', 'representation'] as const).map(place =>

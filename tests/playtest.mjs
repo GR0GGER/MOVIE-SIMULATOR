@@ -82,6 +82,21 @@ try {
     await load({ ...starter, location: 'central-library' });
     await local.getByRole('button', { name: 'Browser', exact: true }).click();
     const directory = local.getByRole('region', { name: 'Location browser' });
+    const filmSearch = directory.getByRole('region', { name: 'Film casting search' });
+    const input = filmSearch.getByRole('searchbox', { name: 'Search films' });
+    await input.fill('the perfect storm 2000');
+    await filmSearch.getByText('The Perfect Storm', { exact: true }).waitFor();
+    assert.ok(await filmSearch.getByText('Open in your city', { exact: true }).count());
+    assert.match(await filmSearch.getByRole('link', { name: 'View title on IMDb' }).getAttribute('href'), /tt0177971/);
+    await input.fill('tt0200550');
+    await filmSearch.getByText('Open in another city', { exact: true }).waitFor();
+    await filmSearch.getByRole('checkbox', { name: 'Casting in my city only' }).check();
+    await filmSearch.getByText('No matching films.', { exact: true }).waitFor();
+    await filmSearch.getByRole('checkbox', { name: 'Casting in my city only' }).uncheck();
+    await input.fill('batman begins');
+    await filmSearch.getByText('Upcoming', { exact: true }).first().waitFor();
+    await input.fill('jerry maguire');
+    await filmSearch.getByText('Closed', { exact: true }).waitFor();
     await directory.getByRole('button', { name: 'Neighborhood grocery' }).click();
     await page.getByRole('button', { name: 'Select Neighborhood grocery on map' }).waitFor();
     const discovered = await stored(page);
@@ -164,7 +179,7 @@ try {
     await load({ ...scouting, activity: { ...scouting.activity, remaining: 1 } });
     await scope.getByRole('button', { name: 'Calendar' }).click();
     await leads.getByText('Bring It On', { exact: true }).waitFor();
-    await leads.getByRole('link', { name: 'IMDb release' }).waitFor();
+    await leads.locator('article').filter({ hasText: 'Bring It On' }).getByRole('link', { name: 'IMDb release' }).waitFor();
 
     const film = 'night-shift';
     const showMovies = () => scope.getByRole('button', { name: 'Movies' }).click();
@@ -212,7 +227,7 @@ try {
 
     await page.setViewportSize({ width: 390, height: 844 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    console.log('Offline Chromium passed the calendar, location discovery, grocery stock, day jobs, fatigue, manager recruitment, acting books, résumé scoring, IMDb-linked agent scouting, movie contracts, and awards participation.');
+    console.log('Offline Chromium passed the calendar, location discovery, grocery stock, day jobs, fatigue, manager recruitment, acting books, résumé scoring, IMDb-linked agent scouting, movie contracts, awards participation, and library film search.');
   }
   assert.deepEqual(errors, []);
 } finally {

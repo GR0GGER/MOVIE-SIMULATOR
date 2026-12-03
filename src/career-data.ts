@@ -1,3 +1,4 @@
+import { historicalSlate } from './data/historical-slate.ts';
 import type { CityId } from './cities.ts';
 
 export const companies = [
@@ -11,6 +12,12 @@ export const companies = [
   { id: 'miramax', name: 'Miramax', office: 'New York City, New York', department: 'Independent feature casting', contact: 'Production office', projects: 'Independent features', upcoming: 'Independent drama (working title)' },
   { id: 'mgm', name: 'Metro-Goldwyn-Mayer', office: 'Los Angeles, California', department: 'Feature casting', contact: 'Studio switchboard', projects: 'Feature development', upcoming: 'No public slate' },
   { id: 'indie', name: 'Second Reel Productions', office: 'Los Angeles and New York City', department: 'Local casting office', contact: 'Listed casting desk', projects: 'Microbudget features, student films and theatre', upcoming: 'Local filmmakers’ showcase' },
+  { id: 'new-line', name: 'New Line Cinema', office: 'U.S. distribution', department: 'Simulated local casting', contact: 'Casting directory', projects: 'Catalog film listings', upcoming: 'See the film catalog' },
+  { id: 'lionsgate', name: 'Lionsgate', office: 'U.S. distribution', department: 'Simulated local casting', contact: 'Casting directory', projects: 'Catalog film listings', upcoming: 'See the film catalog' },
+  { id: 'focus', name: 'Focus Features', office: 'U.S. distribution', department: 'Simulated local casting', contact: 'Casting directory', projects: 'Catalog film listings', upcoming: 'See the film catalog' },
+  { id: 'usa-films', name: 'USA Films', office: 'U.S. distribution', department: 'Simulated local casting', contact: 'Casting directory', projects: 'Catalog film listings', upcoming: 'See the film catalog' },
+  { id: 'newmarket', name: 'Newmarket Films', office: 'U.S. distribution', department: 'Simulated local casting', contact: 'Casting directory', projects: 'Catalog film listings', upcoming: 'See the film catalog' },
+  { id: 'gramercy', name: 'Gramercy Pictures', office: 'U.S. distribution', department: 'Simulated local casting', contact: 'Casting directory', projects: 'Catalog film listings', upcoming: 'See the film catalog' },
 ] as const;
 
 export const channels = {
@@ -57,6 +64,7 @@ export const roles: readonly Role[] = [
   { id: 'zoolander-agent', company: 'paramount', production: 'Zoolander', role: 'Featured role · Fashion event', channel: 'agent', access: 'agent', tier: 4, resumeMin: 73, opens: 0, closes: 0, reply: 3, city: 'new-york', historical: { imdb: 'tt0196229', release: '2001-09-28', castingLead: [430, 325] } },
   { id: 'oceans-eleven-agent', company: 'warner', production: "Ocean’s Eleven", role: 'Exclusive supporting-role audition', channel: 'agent', access: 'agent', tier: 5, resumeMin: 88, opens: 0, closes: 0, reply: 4, city: 'los-angeles', historical: { imdb: 'tt0240772', release: '2001-12-07', castingLead: [475, 330] } },
   { id: 'indie-direct', company: 'indie', production: 'Over the Water', role: 'Direct casting offer', channel: 'call', access: 'invite', opens: 8, closes: 180, reply: 0, requirements: 'Established reputation' },
+  ...historicalSlate,
 ];
 
 export const devices = {

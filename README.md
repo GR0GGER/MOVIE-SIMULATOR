@@ -48,7 +48,9 @@ OpenFreeMap streams OpenStreetMap vector tiles for the current view. The map key
 
 ## Historical listings
 
-The initial reference includes eight films with IMDb IDs and U.S. release dates. Release metadata was cross-checked where available against the [Vega movie dataset](https://github.com/vega/vega-datasets/blob/192178cf90a83fedccbab80c1f067c29cac6a697/data/movies.json). Listings link to IMDb release information. Estimated casting lead times are subtracted from the release dates to determine when each simulated listing appears and closes. Individual roles, studio submission rules and casting windows are gameplay simulations. Independent fictional projects supplement the historical sample. Real publication schedules, film credits, exact historical casting records, and full IMDb dataset synchronization are outside this playtest.
+The bundled catalog contains 122 IMDb-linked films with release dates from 1996–2007. At a library, open **Browser → Film casting search** to search by title, year, or IMDb ID. View open, upcoming, closed and out-of-city roles, or filter to open casting in your city. Searching works before researching the casting directory. Public applications still use the existing research and submission rules. Agents return all matching open roles for the player's current city, date, profile and representation tier. Repeating the same search with the same conditions returns the same matches.
+
+Release dates were checked where available against the [Vega movie dataset](https://github.com/vega/vega-datasets/blob/192178cf90a83fedccbab80c1f067c29cac6a697/data/movies.json). Listings link to IMDb. Casting roles, cities and windows are simulated from the release dates. The catalog is shipped with the game and covers selected titles.
 
 ## Develop
 

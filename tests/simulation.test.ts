@@ -633,3 +633,29 @@ test('Calendar shows only accepted invitations, correctly spans festival dates, 
   assert.equal(awardCalendar(festival, edition.end, edition.end + day)[0].label, 'Sundance Film Festival');
   assert.throws(() => parseCareer({ ...c, awardEntries: [{ event: 'tribeca', year: 2000, role: 'last-take', accepted: true }] }));
 });
+
+test('library search groups films by IMDb ID and distinguishes time, city, and agent access', async () => {
+  const { castingStatus, filmCount, searchFilms } = await import('../src/film-search.ts');
+  const { applicationBlock, scoutRoles } = await import('../src/career.ts');
+  const c = { ...createCareer('los-angeles', 2000), researched: true };
+  assert.equal(filmCount, 122);
+  assert.equal(searchFilms(c, 'ocean\'s eleven 2001')[0].imdb, 'tt0240772');
+  assert.equal(searchFilms(c, 'legally blonde').length, 1);
+  assert.equal(searchFilms(c, 'legally blonde')[0].roles.length, 2);
+  assert.equal(castingStatus(c, searchFilms(c, 'jerry maguire')[0].roles[0]), 'Closed');
+  assert.equal(castingStatus(c, searchFilms(c, 'batman begins')[0].roles[0]), 'Upcoming');
+  assert.equal(castingStatus(c, searchFilms(c, 'tt0200550')[0].roles[0]), 'Open in another city');
+  assert.deepEqual(searchFilms(c, 'tt0200550', true), []);
+
+  const available = searchFilms(c, '', true);
+  assert.ok(available.length >= 5);
+  const title = available.find(film => film.title === 'The Perfect Storm')!;
+  const publicRole = title.roles.find(role => role.access === 'public')!;
+  assert.equal(applicationBlock(c, publicRole), '');
+  const player = { ...c, agent: true, agentAgreement: 'local' as const, character: { ...c.character, acting: 12 },
+    portfolio: { ...c.portfolio, resume: true, resumeValue: 12 } };
+  const initial = scoutRoles(player).filter(role => role.historical);
+  assert.ok(initial.length > 1);
+  assert.deepEqual(scoutRoles(player).filter(role => role.historical), initial);
+  assert.notDeepEqual(scoutRoles(advance(player, 90 * day)).filter(role => role.historical), initial);
+});
