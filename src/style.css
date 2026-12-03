@@ -325,3 +325,20 @@ button:disabled { opacity: .53; cursor: default; }
 @media (prefers-reduced-motion: reduce) { .travel-panel { animation: none; } }
 .hunger-row meter[data-level=warning] { outline: 1px solid #e6be58; }
 .hunger-row meter[data-level=locked] { outline: 1px solid #e2756a; }
+
+.rail-map-controls {
+  position: absolute;
+  z-index: 3;
+  right: 12px;
+  bottom: 38px;
+  display: flex;
+  gap: .25rem;
+  padding: .25rem;
+  border: 1px solid var(--border);
+  border-radius: .5rem;
+  background: #171f23;
+}
+
+.rail-map-controls button { border: 1px solid transparent; border-radius: .35rem; padding: .32rem .48rem; background: transparent; color: #e5eeeb; font-size: .75rem; }
+.rail-map-controls button[aria-pressed=true] { border-color: #667d87; background: #2b3c44; }
+.player-pin[data-level=underground] { border-style: dashed; background: #a76dc8; border-color: #f0d7ff; box-shadow: 0 0 0 6px #b377d150; }

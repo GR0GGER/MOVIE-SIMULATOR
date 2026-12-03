@@ -38,7 +38,7 @@ async function requestRoute(from: Coordinates, to: Coordinates, profile: 'foot' 
 }
 
 async function routeLeg(leg: Leg): Promise<Leg> {
-  if (leg.mode !== 'walk' && leg.mode !== 'taxi') return leg;
+  if (leg.railLevel || leg.mode !== 'walk' && leg.mode !== 'taxi') return leg;
   const first = leg.streetAccess?.[0] ?? 0;
   const last = leg.streetAccess?.[1] ?? leg.path.length - 1;
   const from = leg.path[first];

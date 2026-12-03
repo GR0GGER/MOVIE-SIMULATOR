@@ -820,3 +820,63 @@ test('all award host cities and Hamburg can start, save, find a local casting ca
   assert.equal(homeAirport(createCareer('berlin', 2000)), 'TXL');
   assert.equal(homeAirport(createCareer('hong-kong', 1996)), 'kai-tak');
 });
+
+test('Hamburg rail has its own S-Bahn and U-Bahn paths with separate track levels', async () => {
+  const { railPlan, needsRailStreetAccess } = await import('../src/rail-travel.ts');
+  const { railStations } = await import('../src/data/rail-networks.ts');
+  const point = (id: string) => railStations.get(id)!.point;
+  const city = railPlan(point('ham-veddel'), point('ham-hbf'), 'cityRail', 2000)!;
+  const subway = railPlan(point('ham-hbf-u'), point('ham-rathaus'), 'subway', 2000)!;
+  assert.ok(city.legs.some(leg => leg.railLevel === 'surface' && leg.mode === 'cityRail'));
+  assert.ok(city.legs.some(leg => leg.railLevel === 'elevated' && leg.mode === 'cityRail'));
+  assert.ok(subway.legs.some(leg => leg.railLevel === 'underground' && leg.mode === 'subway'));
+  assert.ok(subway.legs.some(leg => leg.label === 'Enter the underground platform'));
+  assert.ok(subway.legs.some(leg => leg.label === 'Exit the underground station'));
+  assert.equal(needsRailStreetAccess(subway), false);
+  assert.equal(railPlan(point('ham-veddel'), point('ham-rathaus'), 'subway', 2000), null);
+  const home = createCareer('hamburg', 2000);
+  const fromHome = railPlan(placePosition('hamburg', 'home'), point('ham-hbf'), 'cityRail', 2000)!;
+  assert.ok(needsRailStreetAccess(fromHome));
+  assert.equal(startJourney(home, point('ham-hbf'), 'cityRail', fromHome).journey, null);
+});
+
+test('intercity rail connects real rail corridors, preserves saved trips, and stays within the land network', async () => {
+  const { railPlan, connectedRailStations, nearestRailStation, activeRailEdges } = await import('../src/rail-travel.ts');
+  const { railStations } = await import('../src/data/rail-networks.ts');
+  const point = (id: string) => railStations.get(id)!.point;
+  assert.ok(connectedRailStations('ham-hbf', 2000, 'intercityRail').some(station => station.id === 'ber-zoo'));
+  assert.ok(connectedRailStations('ny-penn', 2000, 'intercityRail').some(station => station.id === 'tor-union'));
+  assert.equal(railPlan(point('ny-penn'), point('ber-zoo'), 'intercityRail', 2000), null);
+  assert.equal(nearestRailStation(placePosition('park-city', 'home'), 2000)?.station.id, 'slc');
+  for (const city of Object.keys(cities) as (keyof typeof cities)[]) {
+    const access = nearestRailStation(placePosition(city, 'home'), 2000)!;
+    assert.ok(access.km < 80, city);
+    assert.ok(connectedRailStations(access.station.id, 2000, 'intercityRail').length, city);
+  }
+  assert.ok(activeRailEdges(2000, 'intercityRail').some(edge => edge.from === 'lon-waterloo'));
+  assert.ok(!activeRailEdges(2008, 'intercityRail').some(edge => edge.from === 'lon-waterloo'));
+  const base = { ...createCareer('hamburg', 2000), location: point('ham-hbf') };
+  const plan = railPlan(base.location, point('ber-zoo'), 'intercityRail', 2000)!;
+  const boarded = startJourney(base, point('ber-zoo'), 'intercityRail', plan);
+  assert.ok(boarded.journey);
+  assert.equal(base.cash - boarded.cash, plan.fare);
+  const onTrain = elapse(boarded, plan.legs[0].seconds + 15);
+  const saved = parseCareer(JSON.parse(JSON.stringify(onTrain)));
+  assert.equal(saved.journey?.elapsed, 15);
+  const arrived = elapse(saved, plan.seconds - plan.legs[0].seconds - 15);
+  assert.deepEqual(arrived.location, point('ber-zoo'));
+  assert.equal(arrived.ledger.filter(event => event.label === 'Travel fare').length, 1);
+});
+
+test('underground travel cannot discover surface destinations on the same coordinates', () => {
+  const c = createCareer('hamburg', 2000);
+  const surfaceStore = placePosition(c.city, 'grocery');
+  const end: [number, number] = [surfaceStore[0] + .003, surfaceStore[1]];
+  const plan = { fare: 0, seconds: 120, legs: [
+    { mode: 'subway' as const, railLevel: 'underground' as const, seconds: 120, path: [surfaceStore, end] },
+  ] };
+  const boarding = { ...c, location: surfaceStore };
+  const trip = startJourney(boarding, end, 'subway', plan);
+  assert.ok(trip.journey);
+  assert.equal(tick(trip).discovered.includes('grocery'), false);
+});

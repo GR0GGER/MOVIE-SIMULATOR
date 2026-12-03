@@ -90,3 +90,11 @@ The Hunger meter shows fullness. It turns yellow with 40% fullness remaining and
 ### Starting cities
 
 New careers can start in all 23 award host locations or in Hamburg. Search the city picker by city, region, or neighborhood. Hamburg starts in a fictional shared apartment in Veddel, with Zentralbibliothek Hamburg on the map and Hamburg Airport (HAM) on the flight network. Expanded starts use local map-based walking and taxi estimates, fictional neighborhood services, and a city-specific independent open call through the phone directory. Their housing uses the existing starter economy in dollars. The base map and public-library pins use present-day geography.
+
+### Rail travel
+
+Use **Rail travel** in the Current location panel or select a station on the map. The rail desk separates City train, Subway, and Intercity train. It offers a ground trip to the nearest supported station and lets you select a connected destination once there. Trips with a street access or transfer leg require online pedestrian routing. Trips between stations on a connected line can start offline.
+
+**Surface rail** shows surface and elevated tracks. **Underground rail** shows the tunnel network. Tunnel legs have distinct map styling, underground entry and exit phases, and no street-level venue discovery. Some city and intercity trains also use tunnels.
+
+Every starting city has access to a supported rail corridor, sometimes via a ground connection. Towns such as Park City have no in-town passenger railway, and cities without a subway use their actual surface services. Coverage is a selection of real routes, with station coordinates, some mapped geometry, and approximate track alignment elsewhere. The bundled Bronx subway shapes use the October 2019 MTA feed. Timings, waiting periods and fares are simulated. Some routes have opening-year gates, including the Los Angeles Gold and Expo lines and the change to London St Pancras for Eurostar.

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Crosshair, Globe2, MapPin, Minus, Plus } from 'lucide-react';
 import maplibregl, { type GeoJSONSource, type Map as MapInstance } from 'maplibre-gl';
 import type { FeatureCollection } from 'geojson';
@@ -9,6 +9,7 @@ import { distanceKm, routePosition } from './simulation.ts';
 import { journeyPlan, journeyPosition, placeAddress, placeDetails, placeName, placePosition, sameDestination, transitMapPoints, type Coordinates, type Destination, type Journey, type PlaceId, type TripPlan } from './mobility.ts';
 import { everydayKinds, everydayPlace, type EverydayKind, type EverydayPlace } from './everyday-places.ts';
 import { cities, hasBundledTransit, type CityId } from './cities.ts';
+import { activeRailEdges, operatingStations } from './rail-travel.ts';
 import { addStreetMap, removeStreetMap, streetGlyphs, streetSource } from './street-map.ts';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
@@ -53,8 +54,8 @@ function splitAtDateLine(points: Coordinates[]) {
   return segments;
 }
 
-export function WorldMap({ cityId, location, discovered, venues, travelMarkers, travelRegion, journey, plan, line, waypoint, onSelect, onWaypoint, onDiscover }: {
-  cityId: CityId; location: Destination; discovered: PlaceId[]; venues: EverydayPlace[]; travelMarkers: TravelMarker[]; travelRegion?: string; journey: Journey | null;
+export function WorldMap({ cityId, location, discovered, venues, travelMarkers, travelRegion, railYear, journey, plan, line, waypoint, onSelect, onWaypoint, onDiscover }: {
+  cityId: CityId; location: Destination; discovered: PlaceId[]; venues: EverydayPlace[]; travelMarkers: TravelMarker[]; travelRegion?: string; railYear: number; journey: Journey | null;
   plan: TripPlan | null; line: [number, number][] | null; waypoint: Coordinates | null; onSelect: (place: PlaceId) => void; onWaypoint: (position: Coordinates, venue?: EverydayPlace) => void;
   onDiscover: (venues: EverydayPlace[]) => void;
 }) {
@@ -64,12 +65,29 @@ export function WorldMap({ cityId, location, discovered, venues, travelMarkers, 
   const pins = useRef(new Map<string, { marker: maplibregl.Marker; destination: Destination; zoom: number }>());
   const player = useRef<maplibregl.Marker | null>(null);
   const followJourney = useRef(true);
+  const [subwayMap, setSubwayMap] = useState(false);
+  const railLayer = useMemo((): FeatureCollection => {
+    const edges = activeRailEdges(railYear).filter(edge => subwayMap ? edge.level === 'underground' : edge.level !== 'underground');
+    const stationIds = new Set(edges.flatMap(edge => [edge.from, edge.to]));
+    return {
+      type: 'FeatureCollection', features: [
+        ...edges.map(edge => ({ type: 'Feature' as const, geometry: { type: 'LineString' as const, coordinates: edge.path },
+          properties: { kind: edge.mode, level: edge.level, line: edge.line },
+        })),
+        ...operatingStations(railYear).filter(station => stationIds.has(station.id)).map(station => ({
+          type: 'Feature' as const, geometry: { type: 'Point' as const, coordinates: station.point },
+          properties: { name: station.name, kind: 'railStation' },
+        })),
+      ],
+    };
+  }, [railYear, subwayMap]);
   const [hasMap, setHasMap] = useState(false);
   const [mapError, setMapError] = useState(false);
   const [streetState, setStreetState] = useState<'loading' | 'ready' | 'unavailable'>('loading');
   const city = cities[cityId];
   const { route } = city;
   const initialPosition = useRef(placePosition(cityId, location));
+  const activeLevel = journey?.plan?.legs[journey.leg]?.railLevel;
   const position = journey ? journeyPosition(cityId, journey) : placePosition(cityId, location);
 
   useEffect(() => {
@@ -95,6 +113,7 @@ export function WorldMap({ cityId, location, discovered, venues, travelMarkers, 
               type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: route },
             } },
             occupied: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
+            'rail-network': { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
             route: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
           },
           layers: [
@@ -120,9 +139,23 @@ export function WorldMap({ cityId, location, discovered, venues, travelMarkers, 
               paint: { 'fill-color': '#c6e8aa', 'fill-opacity': 0.6, 'fill-outline-color': '#e0ffce' } },
             { id: 'route-shadow', type: 'line', source: 'route', minzoom: 2,
               layout: { 'line-join': 'round', 'line-cap': 'round', visibility: 'none' }, paint: { 'line-color': '#4f6755', 'line-width': 6 } },
+            { id: 'rail-track', type: 'line', source: 'rail-network', minzoom: 5,
+              filter: ['==', ['geometry-type'], 'LineString'], paint: {
+                'line-color': ['match', ['get', 'level'], 'underground', '#c398ef', 'elevated', '#6fcdc4', '#8eafbe'],
+                'line-width': ['interpolate', ['linear'], ['zoom'], 5, 0.6, 12, 2, 17, 4], 'line-opacity': .8,
+              } },
+            { id: 'rail-station', type: 'circle', source: 'rail-network', minzoom: 9,
+              filter: ['==', ['geometry-type'], 'Point'], paint: {
+                'circle-radius': 4.5, 'circle-color': '#162930', 'circle-stroke-color': '#b8dce7', 'circle-stroke-width': 1.5,
+              } },
+            { id: 'rail-station-label', type: 'symbol', source: 'rail-network', minzoom: 13,
+              filter: ['==', ['geometry-type'], 'Point'], layout: {
+                'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 11,
+                'text-offset': [0, 0.9], 'text-anchor': 'top',
+              }, paint: { 'text-color': '#ecf0f3', 'text-halo-color': '#171f23', 'text-halo-width': 1.5 } },
             { id: 'route', type: 'line', source: 'route', minzoom: 2,
               layout: { 'line-join': 'round', 'line-cap': 'round', visibility: 'none' }, paint: {
-                'line-color': '#bce6a0', 'line-width': 3, 'line-dasharray': [2, 1.4],
+                'line-color': ['case', ['==', ['get', 'level'], 'underground'], '#e7b6ff', '#bce6a0'], 'line-width': 3, 'line-dasharray': [2, 1.4],
               } },
           ],
         },
@@ -160,8 +193,9 @@ export function WorldMap({ cityId, location, discovered, venues, travelMarkers, 
       if ('sourceId' in event && event.sourceId === streetSource && !streetReady) setStreetState('unavailable');
     });
     instance.on('click', event => {
-      const layers = ['transit-stops', 'network-transit', 'everyday-places'].filter(id => instance.getLayer(id));
-      const match = layers.length ? instance.queryRenderedFeatures(event.point, { layers })[0] : undefined;
+      const layers = ['rail-station', 'transit-stops', 'network-transit', 'everyday-places'].filter(id => instance.getLayer(id));
+      const features = layers.length ? instance.queryRenderedFeatures(event.point, { layers }) : [];
+      const match = features.find(feature => feature.layer.id === 'rail-station') ?? features[0];
       const coords = match?.geometry.type === 'Point' ? match.geometry.coordinates : null;
       const point = coords ? new maplibregl.LngLat(coords[0], coords[1]).wrap() : event.lngLat.wrap();
       const venue = match && venueFromFeature(match);
@@ -264,6 +298,8 @@ export function WorldMap({ cityId, location, discovered, venues, travelMarkers, 
   }, [cityId, discovered, venues, travelMarkers, hasMap, onSelect, onWaypoint]);
 
   const lastScan = useRef<Coordinates | undefined>(undefined);
+  const underground = useRef(false);
+  underground.current = activeLevel === 'underground';
   const scoutingPosition = useRef(position);
   scoutingPosition.current = position;
   const scan = useRef<() => void>(() => {});
@@ -271,7 +307,7 @@ export function WorldMap({ cityId, location, discovered, venues, travelMarkers, 
     const instance = map.current;
     if (!instance || !hasMap || streetState !== 'ready') return;
     const findNearby = () => {
-      if (!instance.getSource(streetSource)) return;
+      if (underground.current || !instance.getSource(streetSource)) return;
       const point = scoutingPosition.current;
       lastScan.current = point;
       const nearby = instance.querySourceFeatures(streetSource, { sourceLayer: 'poi' }).flatMap(feature => {
@@ -287,9 +323,9 @@ export function WorldMap({ cityId, location, discovered, venues, travelMarkers, 
   }, [hasMap, onDiscover, streetState]);
 
   useEffect(() => {
-    if (journey?.method === 'flight') return;
+    if (journey?.method === 'flight' || activeLevel === 'underground') return;
     if (!lastScan.current || distanceKm([lastScan.current, position]) >= 0.01) scan.current();
-  }, [position, journey?.method]);
+  }, [position, journey?.method, activeLevel]);
 
   const traveling = !!journey;
   useEffect(() => {
@@ -323,11 +359,21 @@ export function WorldMap({ cityId, location, discovered, venues, travelMarkers, 
   useEffect(() => {
     const instance = map.current;
     if (!instance || !hasMap) return;
-    instance.getSource<GeoJSONSource>('route')?.setData(line && line.length > 1
-      ? { type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: splitAtDateLine(line) } }
-      : { type: 'FeatureCollection', features: [] });
-    for (const id of ['route-shadow', 'route']) instance.setLayoutProperty(id, 'visibility', line ? 'visible' : 'none');
-  }, [line, hasMap]);
+    const features = line && plan ? plan.legs.filter(leg => leg.path.length > 1).map(leg => ({
+      type: 'Feature' as const, properties: { level: leg.railLevel ?? 'surface' },
+      geometry: { type: 'MultiLineString' as const, coordinates: splitAtDateLine(leg.path) },
+    })) : [];
+    instance.getSource<GeoJSONSource>('route')?.setData({ type: 'FeatureCollection', features });
+    for (const id of ['route-shadow', 'route']) instance.setLayoutProperty(id, 'visibility', features.length ? 'visible' : 'none');
+  }, [line, plan, hasMap]);
+
+  useEffect(() => {
+    if (hasMap) map.current?.getSource<GeoJSONSource>('rail-network')?.setData(railLayer);
+  }, [hasMap, railLayer]);
+
+  useEffect(() => {
+    if (activeLevel) setSubwayMap(activeLevel === 'underground');
+  }, [activeLevel]);
 
   useEffect(() => {
     const instance = map.current;
@@ -363,14 +409,15 @@ export function WorldMap({ cityId, location, discovered, venues, travelMarkers, 
       const current = instance.getCenter();
       if (distanceKm([[current.lng, current.lat], position]) > 180) instance.jumpTo({ center: position, zoom: 13 });
     }
+    marker.getElement().dataset.level = activeLevel ?? 'surface';
     marker.getElement().dataset.mode = journey && journeyPlan(cityId, journey)
       ?.legs[journey.leg].mode || 'stationary';
-  }, [cityId, position, journey, travelRegion]);
+  }, [cityId, position, journey, travelRegion, activeLevel]);
 
   useEffect(() => {
     followJourney.current = true;
     if (traveling && map.current) {
-      const international = journey?.method === 'flight';
+      const international = journey?.method === 'flight' || journey?.method === 'intercityRail';
       map.current.jumpTo({ center: scoutingPosition.current, zoom: international ? 5 : Math.max(15, map.current.getZoom()) });
     }
   }, [traveling, journey?.method]);
@@ -408,6 +455,10 @@ export function WorldMap({ cityId, location, discovered, venues, travelMarkers, 
         <div><dt className="map-legend-key transit" aria-label="Blue dot" /><dd>Transit stop</dd></div>
       </dl>
     </details>
+    <div className="rail-map-controls" aria-label="Rail map layers">
+      <button type="button" aria-pressed={!subwayMap} onClick={() => setSubwayMap(false)}>Surface rail</button>
+      <button type="button" aria-pressed={subwayMap} onClick={() => setSubwayMap(true)}>Underground rail</button>
+    </div>
     <div className="attribution">
       <a href="https://www.naturalearthdata.com/" target="_blank" rel="noreferrer">Natural Earth</a>
       {cityId === 'los-angeles'

@@ -293,12 +293,37 @@ try {
     assert.equal((await stored(page)).city, 'hamburg');
     await page.getByRole('button', { name: 'Select Zentralbibliothek Hamburg on map' }).waitFor();
     await scope.getByRole('button', { name: 'Awards' }).click();
-    await page.getByRole('button', { name: 'Plan trip to HAM' }).click();
+    await page.getByRole('button', { name: 'Plan trip to HAM', exact: true }).click();
     await page.getByRole('region', { name: 'Trip planner' }).getByText('HAM · Hamburg terminal', { exact: true }).waitFor();
+
+    const hamburg = await stored(page);
+    const rail = page.getByRole('region', { name: 'Rail travel' });
+    await rail.getByLabel('Rail service').selectOption('cityRail');
+    await rail.getByRole('button', { name: 'Plan trip to Veddel', exact: true }).waitFor();
+    await load({ ...hamburg, location: [10.00839, 53.55152] });
+    await local.getByRole('heading', { name: 'Hauptbahnhof Süd (U-Bahn)', exact: true }).waitFor();
+    await rail.getByLabel('Rail service').selectOption('subway');
+    await rail.getByLabel('Rail destination').selectOption({ label: 'Rathaus' });
+    await rail.getByRole('button', { name: 'Plan train trip' }).click();
+    const railPlanner = page.getByRole('region', { name: 'Trip planner' });
+    assert.equal(await railPlanner.getByLabel('Transportation').inputValue(), 'subway');
+    await railPlanner.getByText(/Hamburg U3 · Underground/).waitFor();
+    await railPlanner.getByRole('button', { name: 'Start trip' }).click();
+    await page.getByRole('complementary', { name: 'Travel mode' }).getByText('Subway Travel', { exact: true }).waitFor();
+    assert.equal((await stored(page)).journey.method, 'subway');
+
+    await load({ ...hamburg, location: [10.00671, 53.55290], cash: 35000 });
+    await local.getByRole('heading', { name: 'Hamburg Hauptbahnhof', exact: true }).waitFor();
+    await rail.getByLabel('Rail service').selectOption('intercityRail');
+    await rail.getByRole('heading', { name: 'Hamburg Hauptbahnhof · Intercity train departures' }).waitFor();
+    await rail.getByLabel('Intercity destination').selectOption({ label: 'Berlin Zoologischer Garten' });
+    await rail.getByRole('button', { name: 'Plan train trip' }).click();
+    await railPlanner.getByText(/DB InterCity · Surface/).waitFor();
+    assert.ok(await railPlanner.getByRole('button', { name: 'Start trip' }).isEnabled());
 
     await page.setViewportSize({ width: 390, height: 844 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    console.log('Offline Chromium passed the calendar, location discovery, grocery stock, day jobs, fatigue, manager recruitment, acting books, résumé scoring, IMDb-linked agent scouting, movie contracts, awards participation, library film search, and airport-to-awards travel.');
+    console.log('Offline Chromium passed the calendar, location discovery, grocery stock, day jobs, fatigue, manager recruitment, acting books, résumé scoring, IMDb-linked agent scouting, movie contracts, awards participation, library film search, airport-to-awards travel, and Hamburg rail booking.');
   }
   assert.deepEqual(errors, []);
 } finally {

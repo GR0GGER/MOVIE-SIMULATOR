@@ -1,3 +1,4 @@
+import { isRailMode, needsRailStreetAccess } from './rail-travel.ts';
 import { cities, isCityId, type CityId } from './cities.ts';
 import { devices, roles, type Role } from './career-data.ts';
 
@@ -268,9 +269,10 @@ export function travelPlanFor(c: Career, plan: TripPlan, method: Transport): Tri
 
 export function startJourney(c: Career, destination: Destination, method: Transport, provided?: TripPlan): Career {
   if (c.journey || c.activity || typeof destination === 'string' && !c.discovered.includes(destination)) return c;
-  const basePlan = provided ?? tripPlan(c.city, c.location, destination, method);
+  const basePlan = provided ?? tripPlan(c.city, c.location, destination, method, gameDate(c.year, c.minute).getUTCFullYear());
   const plan = basePlan && travelPlanFor(c, basePlan, method);
-  if (!plan || plan.fare > c.cash || needsStreetRoute(c.city, c.location, destination) && !plan.legs.some(leg => leg.routed)) return c;
+  if (!plan || plan.fare > c.cash || (isRailMode(method) ? needsRailStreetAccess(plan) || !plan.legs.some(leg => leg.mode === method)
+    : needsStreetRoute(c.city, c.location, destination) && !plan.legs.some(leg => leg.routed))) return c;
   return { ...changeBalance(c, -plan.fare, 'Travel fare'), speed: 1, journey: { from: c.location, destination, method, leg: 0, elapsed: 0, plan } };
 }
 
@@ -424,7 +426,7 @@ export function tick(c: Career): Career {
   const leg = plan.legs[journey.leg];
   const progress = { ...journey, elapsed: journey.elapsed + 1 };
   const position = journeyPosition(next.city, progress);
-  for (const place of placeIds) {
+  for (const place of leg.railLevel === 'underground' ? [] : placeIds) {
     if (place === 'central-library' && next.city !== 'los-angeles') continue;
     if (!next.discovered.includes(place) && distanceKm([position, placePosition(next.city, place)]) <= 0.06)
       next = discover(next, place);
@@ -588,14 +590,15 @@ function validJourney(c: Career) {
   if (flight && (!airportAt(j.from) || !airportAt(j.destination) || sameDestination(j.from, j.destination))) return false;
   if (ferry && !((sameDestination(j.from, lagoonPier) && sameDestination(j.destination, lidoPier))
     || (sameDestination(j.from, lidoPier) && sameDestination(j.destination, lagoonPier)))) return false;
-  return !!plan && Array.isArray(plan.legs) && plan.legs.length > 0 && plan.legs.length <= (j.method === 'flight' ? 20 : 8)
+  return !!plan && Array.isArray(plan.legs) && plan.legs.length > 0 && plan.legs.length <= (isRailMode(j.method) ? 48 : j.method === 'flight' ? 20 : 8)
     && (!(flight || ferry) || plan.legs.some(leg => leg?.mode === j.method)
       && plan.legs.every(leg => leg?.mode === j.method || leg?.mode === 'wait'))
     && Number.isSafeInteger(plan.fare) && plan.fare >= 0
     && plan.legs.every(leg => !!leg && (transports.includes(leg.mode as Transport) || leg.mode === 'wait' || leg.mode === 'flight' && j.method === 'flight' || leg.mode === 'ferry' && j.method === 'ferry')
+      && (leg.railLevel === undefined || ['surface', 'elevated', 'underground'].includes(leg.railLevel))
       && (leg.service === undefined || leg.service === 'chauffeur' && leg.mode === 'taxi'
         || leg.service === 'private-jet' && leg.mode === 'flight')
-      && Number.isSafeInteger(leg.seconds) && leg.seconds > 0 && leg.seconds <= (j.method === 'flight' ? 108000 : 14400)
+      && Number.isSafeInteger(leg.seconds) && leg.seconds > 0 && leg.seconds <= (j.method === 'flight' || isRailMode(j.method) ? 172800 : 14400)
       && Array.isArray(leg.path) && leg.path.length > 0 && leg.path.length <= 1002
       && (leg.marker === undefined || Array.isArray(leg.marker) && leg.marker.length === 2 && leg.marker.every(Number.isFinite))
       && leg.path.every(point => Array.isArray(point) && point.length === 2

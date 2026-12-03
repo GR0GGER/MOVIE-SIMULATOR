@@ -1,3 +1,5 @@
+import { isRailMode, railPlan } from './rail-travel.ts';
+import type { TrackLevel } from './data/rail-networks.ts';
 import { skidRowBus } from './data/skid-row-route.ts';
 import { sites } from './data/places.ts';
 import { fourTrain, sixTrain } from './data/bronx-rail.ts';
@@ -18,10 +20,10 @@ export function sameDestination(a: Destination, b: Destination) {
   return typeof a === 'string' || typeof b === 'string' ? a === b : a[0] === b[0] && a[1] === b[1];
 }
 
-export const transports = ['walk', 'bus', 'taxi', 'train'] as const;
+export const transports = ['walk', 'bus', 'taxi', 'train', 'cityRail', 'subway', 'intercityRail'] as const;
 export type Transport = typeof transports[number];
 type LegMode = Transport | 'wait' | 'flight' | 'ferry';
-export const modeNames: Record<LegMode, string> = { walk: 'On foot', bus: 'City bus', taxi: 'Taxi', train: 'Subway', wait: 'Waiting to board', flight: 'Flight', ferry: 'Ferry' };
+export const modeNames: Record<LegMode, string> = { walk: 'On foot', bus: 'City bus', taxi: 'Taxi', train: 'Subway', cityRail: 'City train', subway: 'Subway', intercityRail: 'Intercity train', wait: 'Waiting to board', flight: 'Flight', ferry: 'Ferry' };
 
 export const placeDetails = {
   home: { icon: '⌂' },
@@ -101,6 +103,7 @@ export function placeAddress(city: CityId, id: Destination) {
 }
 
 export type Leg = {
+  railLevel?: TrackLevel;
   service?: 'chauffeur' | 'private-jet';
   mode: LegMode; seconds: number;
   phase?: 'pickup' | 'stop' | 'egress';
@@ -137,18 +140,18 @@ function subwayPlan(city: CityId, from: PlaceId, to: PlaceId) {
     ...(stop ? { stop } : {}),
   });
   const wait = (point: Coordinates, marker: Coordinates, stop: string): Leg => ({ mode: 'wait', seconds: 300, path: [point], marker, stop });
-  const rail = (path: Coordinates[], label: string): Leg => ({
-    mode: 'train', seconds: Math.ceil(distanceKm(path) * 145), path, label,
+  const rail = (path: Coordinates[], label: string, railLevel: TrackLevel): Leg => ({
+    mode: 'train', seconds: Math.ceil(distanceKm(path) * 145), path, label, railLevel,
   });
   const [first, second] = lines;
   const [entry, exitTransfer, entryTransfer, exit] = entrances;
   const legs: Leg[] = [
     { ...walk([placePosition(city, from), entry, first[0]], 'Walk to the subway'), streetAccess: [0, 1] },
     wait(first[0], entry, stations[0]),
-    rail(first, services[0]),
+    rail(first, services[0], forward ? 'underground' : 'elevated'),
     { ...walk([first[first.length - 1], exitTransfer, entryTransfer, second[0]], 'Walk to transfer station', stations[2]), streetAccess: [1, 2] },
     wait(second[0], entryTransfer, stations[2]),
-    rail(second, services[1]),
+    rail(second, services[1], forward ? 'elevated' : 'underground'),
     { ...walk([second[second.length - 1], exit, placePosition(city, to)], 'Walk from the subway', stations[3]),
       phase: 'egress' as const, marker: exit, streetAccess: [1, 2] },
   ];
@@ -197,8 +200,9 @@ function downtownBusPlan(from: PlaceId, to: PlaceId): TripPlan {
   return { legs, fare: cities[city].fare, seconds: legs.reduce((total, leg) => total + leg.seconds, 0) };
 }
 
-export function tripPlan(city: CityId, from: Destination, destination: Destination, method: Transport): TripPlan | null {
+export function tripPlan(city: CityId, from: Destination, destination: Destination, method: Transport, year = 2000): TripPlan | null {
   if (sameDestination(from, destination)) return null;
+  if (isRailMode(method)) return railPlan(placePosition(city, from), placePosition(city, destination), method, year);
   if (!hasBundledTransit(city) || typeof from !== 'string' || typeof destination !== 'string') {
     if (method !== 'walk' && method !== 'taxi') return null;
     const a = placePosition(city, from);
@@ -291,7 +295,7 @@ export function legName(leg: Leg) {
 }
 
 const travelLabels = {
-  walk: 'On Foot', bus: 'Bus Travel', taxi: 'Taxi Travel', train: 'Train Travel',
+  walk: 'On Foot', bus: 'Bus Travel', taxi: 'Taxi Travel', train: 'Train Travel', cityRail: 'City Train', subway: 'Subway Travel', intercityRail: 'Intercity Train',
   flight: 'Plane Flight', ferry: 'Ferry', chauffeur: 'Private Chauffeur', 'private-jet': 'Private Jet',
 } as const;
 
