@@ -789,3 +789,34 @@ test('travel panel labels follow the current leg and handle private services', a
   assert.equal(travelPanelLabel({ ...plan, legs: privateLegs }, 0), 'Private Chauffeur');
   assert.equal(travelPanelLabel({ ...plan, legs: privateLegs }, 1), 'Private Jet');
 });
+
+test('all award host cities and Hamburg can start, save, find a local casting call, and route to their library', async () => {
+  const { awardHosts, airports } = await import('../src/data/award-travel.ts');
+  const { airportDate, homeAirport, nearestAirport } = await import('../src/air-travel.ts');
+  assert.equal(Object.keys(cities).length, Object.keys(awardHosts).length + 1);
+  for (const host of Object.keys(awardHosts)) {
+    assert.ok(Object.values(cities).some(city => city.name === host.split(',')[0]));
+  }
+  for (const id of Object.keys(cities) as (keyof typeof cities)[]) {
+    const c = createCareer(id, 2000);
+    assert.equal(parseCareer(JSON.parse(JSON.stringify(c))).city, id);
+    assert.ok(c.discovered.includes('library'));
+    assert.ok(availableRoles({ ...c, phoneBook: true }).some(role => role.city === id));
+    const library = tripPlan(id, 'home', 'library', 'walk')!;
+    assert.notDeepEqual(library.legs[0].path[0], library.legs[0].path.at(-1));
+    if (id !== 'los-angeles' && id !== 'new-york') {
+      assert.strictEqual(startJourney(c, 'library', 'walk'), c);
+      const routed = { ...library, legs: library.legs.map(leg => ({ ...leg, routed: true })) };
+      assert.equal(elapse(startJourney(c, 'library', 'walk', routed), routed.seconds).location, 'library');
+    }
+    const hub = homeAirport(c);
+    assert.ok(airports[hub]);
+    assert.equal(airportDate(c, hub, c.minute).getUTCHours(), 8);
+  }
+  const hamburg = createCareer('hamburg', 2000);
+  assert.equal(cities.hamburg.neighborhood, 'Veddel');
+  assert.deepEqual(placePosition('hamburg', 'home'), [10.01780, 53.52387]);
+  assert.equal(nearestAirport(hamburg), 'HAM');
+  assert.equal(homeAirport(createCareer('berlin', 2000)), 'TXL');
+  assert.equal(homeAirport(createCareer('hong-kong', 1996)), 'kai-tak');
+});

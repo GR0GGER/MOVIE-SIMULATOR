@@ -1,7 +1,7 @@
 import { skidRowBus } from './data/skid-row-route.ts';
 import { sites } from './data/places.ts';
 import { fourTrain, sixTrain } from './data/bronx-rail.ts';
-import { cities, type CityId } from './cities.ts';
+import { cities, hasBundledTransit, type CityId } from './cities.ts';
 import { distanceKm, routePosition } from './simulation.ts';
 
 export const placeIds = ['home', 'casting', 'library', 'photographer', 'school', 'shop', 'post', 'copy', 'representation', 'grocery', 'central-library'] as const;
@@ -61,7 +61,7 @@ export function placePosition(city: CityId, id: Destination): Coordinates {
   return typeof id === 'string' ? sites[city][id].coordinates : id;
 }
 
-const busStops: Record<CityId, [number, string, Coordinates][]> = {
+const busStops: Record<'los-angeles' | 'new-york', [number, string, Coordinates][]> = {
   'los-angeles': [
     [0.0623, 'Sunset / Edgemont', [-118.295966, 34.098016]], [0.1401, 'Sunset / Alexandria', [-118.298483, 34.098007]], [0.2078, 'Sunset / Normandie', [-118.300677, 34.098002]],
     [0.2789, 'Sunset / Kingsley', [-118.302979, 34.097999]], [0.4620, 'Sunset / Western', [-118.308905, 34.097984]], [0.6018, 'Sunset / Wilton', [-118.313431, 34.098222]],
@@ -80,6 +80,7 @@ const busStops: Record<CityId, [number, string, Coordinates][]> = {
 };
 
 export function transitMapPoints(city: CityId) {
+  if (!hasBundledTransit(city)) return [];
   const local: Array<[string, Coordinates]> = city === 'los-angeles' ? [
     ['6th / Broadway · Metro Line 4', [-118.25227, 34.046694]],
     ['Santa Monica / Madison · Metro Line 4', [-118.289121, 34.091001]],
@@ -154,8 +155,8 @@ function subwayPlan(city: CityId, from: PlaceId, to: PlaceId) {
   return { legs, fare: 550, seconds: legs.reduce((total, leg) => total + leg.seconds, 0) };
 }
 
-export function needsStreetRoute(from: Destination, to: Destination) {
-  return typeof from !== 'string' || typeof to !== 'string';
+export function needsStreetRoute(city: CityId, from: Destination, to: Destination) {
+  return !hasBundledTransit(city) || typeof from !== 'string' || typeof to !== 'string';
 }
 
 function downtownBusPlan(from: PlaceId, to: PlaceId): TripPlan {
@@ -198,7 +199,7 @@ function downtownBusPlan(from: PlaceId, to: PlaceId): TripPlan {
 
 export function tripPlan(city: CityId, from: Destination, destination: Destination, method: Transport): TripPlan | null {
   if (sameDestination(from, destination)) return null;
-  if (typeof from !== 'string' || typeof destination !== 'string') {
+  if (!hasBundledTransit(city) || typeof from !== 'string' || typeof destination !== 'string') {
     if (method !== 'walk' && method !== 'taxi') return null;
     const a = placePosition(city, from);
     const b = placePosition(city, destination);

@@ -1,3 +1,4 @@
+import { expandedStarts, type ExpandedCityId } from './starter-cities.ts';
 import type { CityId } from '../cities.ts';
 import type { Coordinates, PlaceId } from '../mobility.ts';
 
@@ -8,6 +9,24 @@ type Site = {
   address?: string;
   access?: Coordinates[];
 };
+
+function localSites(start: (typeof expandedStarts)[ExpandedCityId]): Record<PlaceId, Site> {
+  const [lon, lat] = start.home;
+  // Fictional career services use separate nearby destinations so each remains selectable on the map.
+  const nearby = (east: number, north: number): Site => ({ coordinates: [lon + east, lat + north], corridor: 0 });
+  const [name, address, coordinates] = start.library;
+  const library = { name, address, coordinates, corridor: 1 };
+  return {
+    home: { coordinates: start.home, corridor: 0, name: `${start.neighborhood} starter apartment` },
+    library, 'central-library': library,
+    grocery: nearby(0.00135, 0.00055), copy: nearby(-0.00155, 0.00030),
+    casting: nearby(0.00185, -0.00083), photographer: nearby(-0.00135, -0.00070),
+    school: nearby(0.00065, 0.00105), representation: nearby(0.00225, 0.00115),
+    shop: nearby(-0.00200, 0.00074), post: nearby(0.00046, -0.00105),
+  };
+}
+
+const expandedSites = Object.fromEntries(Object.entries(expandedStarts).map(([id, start]) => [id, localSites(start)])) as Record<ExpandedCityId, Record<PlaceId, Site>>;
 
 export const sites: Record<CityId, Record<PlaceId, Site>> = {
   'los-angeles': {
@@ -48,4 +67,5 @@ export const sites: Record<CityId, Record<PlaceId, Site>> = {
     post: { coordinates: [-73.914859, 40.82435], corridor: 0.85 },
     copy: { coordinates: [-73.892718, 40.82082], corridor: 0.27 },
   },
+  ...expandedSites,
 };

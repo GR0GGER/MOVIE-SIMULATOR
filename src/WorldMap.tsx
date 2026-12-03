@@ -8,7 +8,7 @@ import corridors from './data/hollywood-corridors.json';
 import { distanceKm, routePosition } from './simulation.ts';
 import { journeyPlan, journeyPosition, placeAddress, placeDetails, placeName, placePosition, sameDestination, transitMapPoints, type Coordinates, type Destination, type Journey, type PlaceId, type TripPlan } from './mobility.ts';
 import { everydayKinds, everydayPlace, type EverydayKind, type EverydayPlace } from './everyday-places.ts';
-import { cities, type CityId } from './cities.ts';
+import { cities, hasBundledTransit, type CityId } from './cities.ts';
 import { addStreetMap, removeStreetMap, streetGlyphs, streetSource } from './street-map.ts';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
@@ -135,7 +135,7 @@ export function WorldMap({ cityId, location, discovered, venues, travelMarkers, 
     map.current = instance;
     let retryTimer: ReturnType<typeof setTimeout>;
     let streetReady = false;
-    const fallbackLayers = cityId === 'los-angeles' ? ['corridor-case', 'corridors'] : ['bronx-corridor'];
+    const fallbackLayers = cityId === 'los-angeles' ? ['corridor-case', 'corridors'] : cityId === 'new-york' ? ['bronx-corridor'] : [];
     const setFallback = (visible: boolean) => {
       for (const id of fallbackLayers) instance.setLayoutProperty(id, 'visibility', visible ? 'visible' : 'none');
     };
@@ -173,8 +173,8 @@ export function WorldMap({ cityId, location, discovered, venues, travelMarkers, 
     const sunsetLabel = document.createElement('span');
     sunsetLabel.className = 'street-label';
     sunsetLabel.textContent = city.streetLabel;
-    const sunsetMarker = new maplibregl.Marker({ element: sunsetLabel, offset: [0, -13] })
-      .setLngLat(routePosition(cityId, 0.5)).addTo(instance);
+    const sunsetMarker = hasBundledTransit(cityId) ? new maplibregl.Marker({ element: sunsetLabel, offset: [0, -13] })
+      .setLngLat(routePosition(cityId, 0.5)).addTo(instance) : undefined;
     const labels = cityId === 'los-angeles' ? laLabels : [];
     for (const [name, coordinates, major] of labels) {
       const label = document.createElement('span');
@@ -210,7 +210,7 @@ export function WorldMap({ cityId, location, discovered, venues, travelMarkers, 
       retryStreetMap.current = () => {};
       for (const { marker } of pins.current.values()) marker.remove();
       pins.current.clear();
-      sunsetMarker.remove();
+      sunsetMarker?.remove();
       markers.forEach(marker => marker.remove());
       player.current?.remove();
       player.current = null;
@@ -410,10 +410,9 @@ export function WorldMap({ cityId, location, discovered, venues, travelMarkers, 
     </details>
     <div className="attribution">
       <a href="https://www.naturalearthdata.com/" target="_blank" rel="noreferrer">Natural Earth</a>
-      <span> · </span>
       {cityId === 'los-angeles'
-        ? <a href="https://github.com/LACMTA/gtfs-bus" target="_blank" rel="noreferrer">LA Metro</a>
-        : <a href="https://www.mta.info/developers" target="_blank" rel="noreferrer">MTA</a>}
+        ? <> · <a href="https://github.com/LACMTA/gtfs-bus" target="_blank" rel="noreferrer">LA Metro</a></>
+        : cityId === 'new-york' ? <> · <a href="https://www.mta.info/developers" target="_blank" rel="noreferrer">MTA</a></> : null}
       {streetState !== 'unavailable' && <>
         {' · '}<a href="https://openfreemap.org/" target="_blank" rel="noreferrer">OpenFreeMap</a>
         {' · '}<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>

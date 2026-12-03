@@ -1,3 +1,4 @@
+import { cities } from './cities.ts';
 import type { Career } from './career.ts';
 import { airportIds, airports, type AirportId } from './data/award-travel.ts';
 import { changeBalance, dateMs, epoch } from './game-calendar.ts';
@@ -8,7 +9,7 @@ const corridors: ReadonlyArray<readonly [AirportId, AirportId]> = [
   ['LAX', 'JFK'], ['LAX', 'SLC'], ['JFK', 'SLC'], ['LAX', 'YYZ'], ['JFK', 'YYZ'],
   ['LAX', 'LHR'], ['JFK', 'LHR'], ['LAX', 'CDG'], ['JFK', 'CDG'], ['YYZ', 'LHR'],
   ['LAX', 'NRT'], ['JFK', 'NRT'], ['LAX', 'HKG'], ['LAX', 'kai-tak'], ['LAX', 'TPE'],
-  ['LHR', 'NRT'], ['CDG', 'NRT'], ['LHR', 'HKG'], ['LHR', 'kai-tak'], ['LHR', 'CDG'], ['LHR', 'ZRH'], ['CDG', 'ZRH'], ['CDG', 'TXL'], ['CDG', 'BER'],
+  ['LHR', 'NRT'], ['CDG', 'NRT'], ['LHR', 'HKG'], ['LHR', 'kai-tak'], ['LHR', 'HAM'], ['CDG', 'HAM'], ['LHR', 'CDG'], ['LHR', 'ZRH'], ['CDG', 'ZRH'], ['CDG', 'TXL'], ['CDG', 'BER'],
   ['CDG', 'NCE'], ['CDG', 'BCN'], ['CDG', 'FCO'], ['CDG', 'VCE'], ['CDG', 'PRG'], ['CDG', 'MAD'],
   ['MAD', 'EAS'], ['NRT', 'PUS'], ['NRT', 'HKG'], ['NRT', 'kai-tak'], ['NRT', 'TPE'],
 ];
@@ -36,7 +37,7 @@ function origin(c: Pick<Career, 'year' | 'city'>) {
   const key = `${c.city}:${c.year}`;
   let instant = clocks.get(key);
   if (instant === undefined) {
-    instant = localInstant(epoch(c.year), airports[c.city === 'los-angeles' ? 'LAX' : 'JFK'].zone);
+    instant = localInstant(epoch(c.year), airports[cities[c.city].airport].zone);
     clocks.set(key, instant);
   }
   return instant;
@@ -64,11 +65,16 @@ export function airportName(c: Career, id: AirportId) {
 export function airportAt(location: Career['location']) {
   return airportIds.find(id => sameDestination(airports[id].terminal, location));
 }
+export function homeAirport(c: Career): AirportId {
+  const city = cities[c.city];
+  return 'alternateAirport' in city && city.alternateAirport && !airportIsOpen(c, city.airport, c.minute)
+    ? city.alternateAirport : city.airport;
+}
 export function nearestAirport(c: Career) {
   const point = placePosition(c.city, c.location);
   return openAirports(c).reduce((nearest, id) =>
     distanceKm([point, airports[id].terminal]) < distanceKm([point, airports[nearest].terminal]) ? id : nearest,
-  c.city === 'new-york' ? 'JFK' as AirportId : 'LAX' as AirportId);
+  homeAirport(c));
 }
 
 function airRoute(c: Career, from: AirportId, to: AirportId) {

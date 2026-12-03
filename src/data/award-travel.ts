@@ -13,6 +13,7 @@ export const airports = {
   YYZ: { code: 'YYZ', name: 'Toronto Pearson International Airport', city: 'Toronto', zone: 'America/Toronto', country: 'CA', coordinates: [-79.629421, 43.675935], terminal: [-79.62187, 43.68096] },
   LHR: { code: 'LHR', name: 'London Heathrow Airport', city: 'London', zone: 'Europe/London', country: 'GB', coordinates: [-0.459909, 51.470748], terminal: [-0.45569, 51.47133] },
   CDG: { code: 'CDG', name: 'Paris Charles de Gaulle Airport', city: 'Paris', zone: 'Europe/Paris', country: 'FR', coordinates: [2.554117, 49.00896], terminal: [2.54967, 49.01453] },
+  HAM: { code: 'HAM', name: 'Hamburg Airport', city: 'Hamburg', zone: 'Europe/Berlin', country: 'DE', coordinates: [9.98823, 53.63039], terminal: [10.00651, 53.63009] },
   TXL: { code: 'TXL', name: 'Berlin Tegel Airport', city: 'Berlin', zone: 'Europe/Berlin', country: 'DE', coordinates: [13.28771, 52.55969], terminal: [13.29125, 52.55432], until: '2020-11-08' },
   BER: { code: 'BER', name: 'Berlin Brandenburg Airport', city: 'Berlin', zone: 'Europe/Berlin', country: 'DE', coordinates: [13.502341, 52.361738], terminal: [13.50998, 52.36421], since: '2020-10-31' },
   ZRH: { code: 'ZRH', name: 'Zürich Airport', city: 'Zürich', zone: 'Europe/Zurich', country: 'CH', coordinates: [8.548056, 47.458056], terminal: [8.56103, 47.45136] },

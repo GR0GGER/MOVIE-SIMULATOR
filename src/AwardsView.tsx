@@ -1,6 +1,6 @@
 import { hungerAppointmentMessage, isTooHungry } from './career-access.ts';
 import { awardEdition, awardInvitations, awardName, respondToAward } from './awards.ts';
-import { airportAt, displayAirportTime, nearestAirport } from './air-travel.ts';
+import { airportAt, displayAirportTime, homeAirport, nearestAirport } from './air-travel.ts';
 import { awardAttendance, awardKey, awardTravelDetails, awardTravelStep, recommendedGroundStop } from './award-journey.ts';
 import { airports, type AirportId } from './data/award-travel.ts';
 import { sameDestination, type Coordinates } from './mobility.ts';
@@ -26,7 +26,7 @@ export function AwardsView({ career, update, openCalendar, planGround, planFligh
 
   const nearest = nearestAirport(career);
   const atAirport = airportAt(career.location);
-  const home = career.city === 'los-angeles' ? 'LAX' : 'JFK';
+  const home = homeAirport(career);
   const airportTarget = recommendedGroundStop(career, nearest);
   return <section aria-label="Awards and festivals">
     <h2>Awards and festivals</h2>

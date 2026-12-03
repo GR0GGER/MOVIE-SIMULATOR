@@ -1,3 +1,4 @@
+import { expandedStarts, type ExpandedCityId } from './data/starter-cities.ts';
 import { historicalSlate } from './data/historical-slate.ts';
 import type { CityId } from './cities.ts';
 
@@ -34,6 +35,12 @@ export type Role = {
   city?: CityId; openCall?: boolean; requirements?: string; source?: string;
 };
 
+const localOpenCalls: Role[] = (Object.keys(expandedStarts) as ExpandedCityId[]).map(city => ({
+  id: `first-takes-${city}`, company: 'indie', production: `First Takes in ${expandedStarts[city].name}`,
+  role: 'Day player · Local independent short', channel: 'call', access: 'public',
+  opens: 0, closes: 14, reply: 0, city, openCall: true, source: 'Industry directory',
+}));
+
 export const roles: readonly Role[] = [
   { id: 'last-take', company: 'indie', production: 'After the Last Take', role: 'Day player · One speaking scene', channel: 'call', access: 'public', opens: 0, closes: 8, reply: 1, city: 'los-angeles', source: 'Industry directory' },
   { id: 'third-floor', company: 'indie', production: 'The Third Floor', role: 'Day player · One speaking scene', channel: 'call', access: 'public', opens: 0, closes: 8, reply: 1, city: 'new-york', source: 'Industry directory' },
@@ -64,6 +71,7 @@ export const roles: readonly Role[] = [
   { id: 'zoolander-agent', company: 'paramount', production: 'Zoolander', role: 'Featured role · Fashion event', channel: 'agent', access: 'agent', tier: 4, resumeMin: 73, opens: 0, closes: 0, reply: 3, city: 'new-york', historical: { imdb: 'tt0196229', release: '2001-09-28', castingLead: [430, 325] } },
   { id: 'oceans-eleven-agent', company: 'warner', production: "Ocean’s Eleven", role: 'Exclusive supporting-role audition', channel: 'agent', access: 'agent', tier: 5, resumeMin: 88, opens: 0, closes: 0, reply: 4, city: 'los-angeles', historical: { imdb: 'tt0240772', release: '2001-12-07', castingLead: [475, 330] } },
   { id: 'indie-direct', company: 'indie', production: 'Over the Water', role: 'Direct casting offer', channel: 'call', access: 'invite', opens: 8, closes: 180, reply: 0, requirements: 'Established reputation' },
+  ...localOpenCalls,
   ...historicalSlate,
 ];
 

@@ -282,6 +282,20 @@ try {
     await scope.getByRole('button', { name: 'Awards' }).click();
     await festival.getByText(/Attended/).waitFor();
 
+    await page.goto(file);
+    await page.getByRole('button', { name: 'New career' }).click();
+    const starts = page.getByRole('region', { name: 'Choose your starting city.' });
+    await starts.getByRole('button', { name: /Santa Monica/ }).waitFor();
+    await starts.getByRole('button', { name: /Busan/ }).waitFor();
+    await starts.getByRole('searchbox', { name: 'Search starting cities' }).fill('Veddel');
+    await starts.getByRole('button', { name: /Hamburg.*Veddel/ }).click();
+    await local.getByRole('heading', { name: 'Veddel starter apartment' }).waitFor();
+    assert.equal((await stored(page)).city, 'hamburg');
+    await page.getByRole('button', { name: 'Select Zentralbibliothek Hamburg on map' }).waitFor();
+    await scope.getByRole('button', { name: 'Awards' }).click();
+    await page.getByRole('button', { name: 'Plan trip to HAM' }).click();
+    await page.getByRole('region', { name: 'Trip planner' }).getByText('HAM · Hamburg terminal', { exact: true }).waitFor();
+
     await page.setViewportSize({ width: 390, height: 844 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     console.log('Offline Chromium passed the calendar, location discovery, grocery stock, day jobs, fatigue, manager recruitment, acting books, résumé scoring, IMDb-linked agent scouting, movie contracts, awards participation, library film search, and airport-to-awards travel.');

@@ -7,7 +7,7 @@ import { actingBookCap, bookStudyGain, buyLibraryPass, canReadBorrowedBook, chec
   isAtLibrary, libraryPassPrice, makeResumeValue, resumeValue } from './acting-development.ts';
 import { dayJobAt, dayJobRole, leaveDayJob, recordEmployer, shiftBlock, shiftPay, takeDayJob } from './day-jobs.ts';
 import { AirportDesk } from './AirportDesk.tsx';
-import { airportAt, airportName, lagoonPier, lidoPier, nearestAirport, openAirports, startFlight, startLagoonTransfer } from './air-travel.ts';
+import { airportAt, airportName, homeAirport, lagoonPier, lidoPier, nearestAirport, openAirports, startFlight, startLagoonTransfer } from './air-travel.ts';
 import { awardTravelDetails, recommendedGroundStop, travelPlaceName } from './award-journey.ts';
 import { airports, type AirportId } from './data/award-travel.ts';
 import { AwardsView } from './AwardsView.tsx';
@@ -37,6 +37,7 @@ import { routingProvider, streetEstimate } from './street-routing.ts';
 import { version } from '../package.json';
 import './style.css';
 
+const citySearchText = (value: string) => value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
 const saveKey = 'hollywood-playtest-v1';
 const transportNames = { bus: modeNames.bus, taxi: modeNames.taxi, train: modeNames.train, walk: modeNames.walk };
 const duration = (seconds: number) => `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, '0')}s`;
@@ -75,6 +76,7 @@ function Game() {
   const [company, setCompany] = useState('');
   const [flightTarget, setFlightTarget] = useState<AirportId | ''>('');
   const airportDesk = useRef<HTMLDivElement>(null);
+  const [cityQuery, setCityQuery] = useState('');
   const [transport, setTransport] = useState<Transport>('bus');
   const [estimate, setEstimate] = useState<{ key: string; plan?: TripPlan; status: 'loading' | 'ready' | 'failed' }>();
   const estimateRequest = useRef(0);
@@ -155,7 +157,7 @@ function Game() {
   }
 
   function planReturnHome(c: Career) {
-    const home = c.city === 'los-angeles' ? 'LAX' : 'JFK';
+    const home = homeAirport(c);
     const nearest = nearestAirport(c);
     if (nearest === home) {
       setTransport('taxi');
@@ -178,6 +180,7 @@ function Game() {
     else update(current => startActivity(current, id, { role }));
   }
   function begin(city: CityId) {
+    setCityQuery(''); setFlightTarget('');
     setCareer(createCareer(city, 2000)); setChoosing(false); setDestination(null); setBrowserAt(null); setPaused(false); setMenu('character'); setTab('overview'); setCompany(''); setQuery(''); setMessage('');
   }
   function exportSave() {
@@ -204,7 +207,7 @@ function Game() {
   const selectedTransport = transport === 'bus' && !busAvailable || transport === 'train' && !trainAvailable ? 'walk' : transport;
   const activeTransport = journey?.method === 'flight' || journey?.method === 'ferry' ? selectedTransport : journey?.method ?? selectedTransport;
   const transit = activeTransport === 'bus' || activeTransport === 'train';
-  const requiresRoute = !!career && !!target && (transit || needsStreetRoute(career.location, target));
+  const requiresRoute = !!career && !!target && (transit || needsStreetRoute(career.city, career.location, target));
   const routeCity = career?.city;
   const routeFrom = career?.location;
   const offlinePlan = useMemo(() => routeCity && routeFrom && target
@@ -325,9 +328,15 @@ function Game() {
         <h1 id="city-title">Choose your starting city.</h1>
         <p>You’ll start in a shared apartment with limited savings and an entry-level mobile phone.</p>
         <p>January 1, 2000 · Your first month of rent is prepaid.</p>
-        <div className="city-options">{(Object.keys(cities) as CityId[]).map(id => <button className="city-option" key={id} onClick={() => begin(id)}>
+        <label className="field city-search">Search starting cities
+          <input type="search" value={cityQuery} onChange={event => setCityQuery(event.target.value)} placeholder="City, region or neighborhood" />
+        </label>
+        <div className="city-options">{(Object.keys(cities) as CityId[]).filter(id => {
+          const city = cities[id];
+          return citySearchText(`${city.name} ${city.region} ${city.neighborhood}`).includes(citySearchText(cityQuery.trim()));
+        }).map(id => <button className="city-option" key={id} onClick={() => begin(id)}>
           <span className="location-icon"><MapPin size={19} /></span>
-          <span><strong>{cities[id].name}</strong><small>{cities[id].neighborhood} · {cities[id].housing}</small></span><ArrowRight size={17} />
+          <span><strong>{cities[id].name}</strong><small>{cities[id].region}</small><small>{cities[id].neighborhood} · {cities[id].housing}</small></span><ArrowRight size={17} />
         </button>)}</div>
         {career && <><p className="action-note">Starting a new career replaces the current autosave.</p><button className="text-button" onClick={() => setChoosing(false)}>Return to career</button></>}
       </section> : career && city && <>

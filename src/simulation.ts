@@ -1,4 +1,4 @@
-import { cities, type CityId } from './cities.ts';
+import { cities, hasBundledTransit, type CityId } from './cities.ts';
 
 export function distanceKm(points: readonly (readonly [number, number])[]) {
   const rad = Math.PI / 180;
@@ -24,7 +24,7 @@ export function routePosition(city: CityId, progress: number): [number, number] 
   const { route } = cities[city];
   if (progress <= 0) return route[0];
   if (progress >= 1) return route[route.length - 1];
-  const { segments, total } = measuredRoutes[city];
+  const { segments, total } = hasBundledTransit(city) ? measuredRoutes[city] : measureRoute(route);
   let remaining = progress * total;
   for (const [index, segment] of segments.entries()) {
     if (remaining <= segment && segment > 0) {

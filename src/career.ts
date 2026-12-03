@@ -270,7 +270,7 @@ export function startJourney(c: Career, destination: Destination, method: Transp
   if (c.journey || c.activity || typeof destination === 'string' && !c.discovered.includes(destination)) return c;
   const basePlan = provided ?? tripPlan(c.city, c.location, destination, method);
   const plan = basePlan && travelPlanFor(c, basePlan, method);
-  if (!plan || plan.fare > c.cash || needsStreetRoute(c.location, destination) && !plan.legs.some(leg => leg.routed)) return c;
+  if (!plan || plan.fare > c.cash || needsStreetRoute(c.city, c.location, destination) && !plan.legs.some(leg => leg.routed)) return c;
   return { ...changeBalance(c, -plan.fare, 'Travel fare'), speed: 1, journey: { from: c.location, destination, method, leg: 0, elapsed: 0, plan } };
 }
 
