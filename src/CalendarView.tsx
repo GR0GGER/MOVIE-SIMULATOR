@@ -12,7 +12,9 @@ import { clock, money } from './simulation.ts';
 
 const monthFormatter = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
-export function CalendarView({ career, focus }: { career: Career; focus?: number }) {
+export function CalendarView({ career, focus, skipping, onSkipToDate }: {
+  career: Career; focus?: number; skipping: boolean; onSkipToDate: (minute: number) => void;
+}) {
   const now = gameDate(career.year, career.minute);
   const currentMonth = monthKey(now);
   const focused = focus === undefined ? null : gameDate(career.year, focus);
@@ -81,6 +83,7 @@ export function CalendarView({ career, focus }: { career: Career; focus?: number
     if (app.reply > career.minute) events.push({ minute: app.reply, label: `${agencyById(app.agency)?.name ?? 'Representation'} reply`, amount: 0 });
   }
   const picked = Math.min(days, selectedDay ?? (month === currentMonth ? now.getUTCDate() : 1));
+  const pickedMinute = firstMinute + (picked - 1) * day;
   const eventsOn = (date: number) => events.filter(event => Math.floor((event.minute - firstMinute) / day) === date - 1);
   const switchMonth = (change: number) => { setSelectedMonth(month + change); setSelectedDay(1); };
 
@@ -105,7 +108,13 @@ export function CalendarView({ career, focus }: { career: Career; focus?: number
       })}
     </div>
     <div className="calendar-agenda">
-      <h3>{dated(career.year, firstMinute + (picked - 1) * day)}</h3>
+      <h3>{dated(career.year, pickedMinute)}</h3>
+      {pickedMinute > career.minute && <div>
+        <button className="secondary" disabled={skipping} onClick={() => onSkipToDate(pickedMinute)}>
+          Fast-forward to this date · 00:00
+        </button>
+        <p className="action-note">Time passes normally during the skip. Bills can come due and unattended appointments can be missed.</p>
+      </div>}
       {eventsOn(picked).length ? <ul>{eventsOn(picked).map((event, index) =>
         <li key={index}><span>{event.label}{event.detail && ` · ${event.detail}`}</span>{event.amount !== 0 && <strong>{money(event.amount)}</strong>}</li>)}</ul>
         : <p className="action-note">No events on this date.</p>}

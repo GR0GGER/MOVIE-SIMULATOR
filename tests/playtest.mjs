@@ -90,6 +90,18 @@ try {
     await load({ ...starter, minute: reply, representation: [{ ...application, decision: 'rejected' }] });
     await callback.getByText(/pass on representation for now/).waitFor();
     await callback.getByRole('button', { name: 'Thanks for letting me know' }).click();
+    await load({ ...starter, location: 'school', activity: { id: 'training', duration: 7200, remaining: 7200 } });
+    await page.getByRole('button', { name: 'Fast-forward task to 30 min left' }).click();
+    assert.ok((await stored(page)).activity.remaining <= 1800);
+    assert.ok((await stored(page)).activity.remaining > 1790);
+    await load(starter);
+    await page.getByRole('navigation', { name: 'Character sub-tabs' }).getByRole('button', { name: 'Calendar' }).click();
+    await calendar.getByRole('button', { name: 'Jan 2, 2000' }).click();
+    await calendar.getByRole('button', { name: /Fast-forward to this date/ }).click();
+    await page.getByTestId('game-clock').filter({ hasText: '00:00' }).waitFor();
+    assert.equal((await stored(page)).minute, 1440);
+    await page.getByRole('button', { name: 'Resume', exact: true }).click();
+    await load(starter);
     const hungerBar = page.getByRole('meter', { name: 'Hunger' });
     for (const [hunger, level] of [[59, 'normal'], [60, 'warning'], [80, 'locked']]) {
       await load({ ...starter, character: { ...starter.character, hunger } });

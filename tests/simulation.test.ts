@@ -926,3 +926,36 @@ test('venue actions respect opening times and gym renewal debits the calendar le
   assert.equal(finished.condition.contacts, 1);
   assert.strictEqual(startActivity(finished, 'socialise'), finished);
 });
+
+test('fast-forwarding a long shift leaves exactly thirty minutes and preserves pay and condition', async () => {
+  const { canSkipTask, skipTask } = await import('../src/time-skip.ts');
+  const { takeDayJob } = await import('../src/day-jobs.ts');
+  const home = createCareer('los-angeles', 2000);
+  const started = startActivity(takeDayJob({ ...home, location: 'copy', minute: 2 * day + 9 * 60 - 1, second: 23 }), 'dayShift');
+  assert.ok(canSkipTask(started));
+  const later = skipTask(started);
+  assert.equal(later.activity?.remaining, 1800);
+  assert.equal(later.cash, started.cash);
+  assert.deepEqual(later, elapse(started, started.activity!.remaining - 1800));
+  assert.equal(canSkipTask(later), false);
+  assert.ok(elapse(later, 1800).ledger.some(event => event.label === 'Day job wages'));
+  assert.equal(canSkipTask({ ...started, activity: { id: 'training', remaining: 3600, duration: 3600 } }), false);
+  assert.equal(canSkipTask({ ...started, activity: { id: 'training', remaining: 2700, duration: 5400 } }), true);
+});
+
+test('calendar fast-forward processes rent and missed auditions and stops for an incoming callback', async () => {
+  const { simulateTime, totalSeconds } = await import('../src/time-skip.ts');
+  const base = { ...createCareer('los-angeles', 2000), minute: 30 * day + 20 * 60 };
+  const career: Career = { ...base, appointment: { role: 'night-shift', when: base.minute + 60,
+    deadline: base.minute, moved: false, arrived: false } };
+  const target = 31 * day * 60;
+  const result = simulateTime(career, target);
+  assert.equal(totalSeconds(result.career), target);
+  assert.deepEqual(result.career, elapse(career, target - totalSeconds(career)));
+  assert.equal(result.career.outcome, 'missed');
+  assert.equal(result.career.cash, career.cash - 30000);
+  const reply = base.minute + 15;
+  const interrupted = simulateTime({ ...career, representation: [{ agency: 'local', reply, decision: 'invited', meeting: 'pending' }] }, target);
+  assert.equal(interrupted.stopped, true);
+  assert.equal(totalSeconds(interrupted.career), reply * 60);
+});

@@ -1,3 +1,4 @@
+import { canSkipTask, simulateTime, skipTask, totalSeconds } from './time-skip.ts';
 import { EthanDialogue } from './EthanDialogue.tsx';
 import { venueHours, venueKind } from './venue-hours.ts';
 import { canUseService, gymPrice, joinGym, venueServices, type VenueService } from './venue-services.ts';
@@ -95,7 +96,8 @@ function Game() {
   const ethanDue = !!career && !!ethan && career.minute >= ethan.reply;
   const ethanOpen = !choosing && !managerOpen && !!career?.phoneOwned && ethanDue &&
     (replayEthan || !ethan.replyHeard && ethan.meeting === 'pending');
-  const playing = !!career && !choosing && !paused && !ethanOpen;
+  const [skipTarget, setSkipTarget] = useState<number | null>(null);
+  const playing = !!career && !choosing && !paused && !ethanOpen && skipTarget === null;
   const [message, setMessage] = useState('');
   const upload = useRef<HTMLInputElement>(null);
   const panel = useRef<HTMLElement>(null);
@@ -128,8 +130,28 @@ function Game() {
     return () => clearTimeout(timer);
   }, [playing, speed]);
 
+  useEffect(() => {
+    if (skipTarget === null || !career || choosing) return;
+    const timer = setTimeout(() => {
+      const result = simulateTime(career, skipTarget);
+      setCareer(result.career);
+      if (result.stopped) {
+        setSkipTarget(null);
+        if (totalSeconds(result.career) >= skipTarget) setMessage('Reached the selected date.');
+        else if (career.journey) setMessage('Fast-forward stopped at the travel leg change or incoming call.');
+      }
+    }, 16);
+    return () => clearTimeout(timer);
+  }, [career, choosing, skipTarget]);
+
+  function skipToDate(minute: number) {
+    setPaused(true);
+    setMessage('');
+    setSkipTarget(minute * 60);
+  }
+
   function update(action: (current: Career) => Career) {
-    setCareer(current => current && !current.journey && !current.activity ? action(current) : current);
+    setCareer(current => current && !current.journey && !current.activity && skipTarget === null ? action(current) : current);
   }
   const selectPlace = useCallback((place: PlaceId) => {
     setDestination(place);
@@ -187,11 +209,11 @@ function Game() {
 
   function closeEthan() {
     setReplayEthan(false);
-    update(c => ({ ...c, representation: c.representation.map(record =>
+    setCareer(c => c && ({ ...c, representation: c.representation.map(record =>
       record.agency === 'local' && record.reply === ethan?.reply ? { ...record, replyHeard: true } : record) }));
   }
   function planVisit(place: PlaceId) {
-    update(current => discover(current, place));
+    setCareer(current => current ? discover(current, place) : current);
     selectPlace(place);
   }
   function doWork(id: Parameters<typeof startActivity>[1], site?: PlaceId | null, role?: string) {
@@ -199,7 +221,7 @@ function Game() {
     else update(current => startActivity(current, id, { role }));
   }
   function begin(city: CityId) {
-    setCityQuery(''); setFlightTarget(''); setReplayEthan(false); setManagerOpen(false);
+    setCityQuery(''); setFlightTarget(''); setReplayEthan(false); setManagerOpen(false); setSkipTarget(null);
     setCareer(createCareer(city, 2000)); setChoosing(false); setDestination(null); setBrowserAt(null); setPaused(false); setMenu('character'); setTab('overview'); setCompany(''); setQuery(''); setMessage('');
   }
   function exportSave() {
@@ -214,7 +236,7 @@ function Game() {
     if (!file) return;
     try {
       if (file.size > 1048576) throw new Error('Save file is too large.');
-      setCareer(parseCareer(JSON.parse(await file.text()))); setReplayEthan(false); setManagerOpen(false); setChoosing(false); setDestination(null); setBrowserAt(null); setMenu('character'); setTab('overview'); setMessage('Save loaded.');
+      setCareer(parseCareer(JSON.parse(await file.text()))); setReplayEthan(false); setManagerOpen(false); setSkipTarget(null); setChoosing(false); setDestination(null); setBrowserAt(null); setMenu('character'); setTab('overview'); setMessage('Save loaded.');
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Could not load save.'); }
   }
 
@@ -287,7 +309,7 @@ function Game() {
     const timer = setTimeout(() => void getEstimate(), 200);
     return () => clearTimeout(timer);
   }, [offlinePlan, journey, currentEstimate, getEstimate, activeTransport, requiresRoute]);
-  const busy = !!journey || !!activity;
+  const busy = !!journey || !!activity || skipTarget !== null;
   const opening = career ? venueHours(career) : null;
   const closed = opening?.open === false;
   const kind = career && venueKind(career);
@@ -347,10 +369,13 @@ function Game() {
         <span><Wallet size={16} /> <b>{money(career.cash)}</b></span>
       </div>}
       {career && !choosing && <div className="clock-controls" aria-label="Time controls">
-        <button aria-pressed={paused} onClick={() => setPaused(!paused)}>{paused ? 'Resume' : 'Pause'}</button>
-        {([1, 2, 3, 10] as Speed[]).map(rate => <button key={rate} aria-pressed={speed === rate} onClick={() =>
+        <button disabled={skipTarget !== null} aria-pressed={paused} onClick={() => setPaused(!paused)}>{paused ? 'Resume' : 'Pause'}</button>
+        {([1, 2, 3, 10] as Speed[]).map(rate => <button key={rate} disabled={skipTarget !== null} aria-pressed={speed === rate} onClick={() =>
           setCareer(current => current && ({ ...current, speed: rate }))}>{rate}×</button>)}
       </div>}
+      {career && !choosing && skipTarget === null && canSkipTask(career) &&
+        <button className="secondary" onClick={() => setCareer(c => c && skipTask(c))}>Fast-forward task to 30 min left</button>}
+      {skipTarget !== null && <button className="secondary" onClick={() => setSkipTarget(null)}>Stop fast-forward</button>}
       <div className="version">PLAYTEST <b>v{version}</b></div>
     </header>
     <main>
@@ -626,7 +651,7 @@ function Game() {
                   <li key={index}>{roleById(credit.role)?.production} · {dated(career.year, credit.minute)}</li>)}</ul>}
               </>}
               {menu === 'character' && tab === 'calendar' && <>
-                <CalendarView key={calendarFocus ?? "today"} career={career} focus={calendarFocus} />
+                <CalendarView key={calendarFocus ?? "today"} career={career} focus={calendarFocus} skipping={skipTarget !== null} onSkipToDate={skipToDate} />
                 <h3>Appointments and invitations</h3>
                 {!appointment && <p className="action-note">No scheduled appointments.</p>}
                 {career.agent && <section aria-label="Agent leads">

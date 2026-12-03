@@ -33,7 +33,7 @@ import { awardAttendance, awardKey, pendingAwardAtVenue } from './award-journey.
 
 export type Speed = 1 | 2 | 3 | 10;
 type ActivityId = VenueService | 'phone' | 'research' | 'wap' | 'resume' | 'headshot' | 'training' | 'computer' | 'mobile' | 'audition' | 'apply' | 'rest' | 'eat' | 'sms' | 'internet' | 'showreel' | 'agencyResearch' | 'agencyMeeting' | 'legalReview' | 'fitnessTraining' | 'readActing' | 'agentScout' | 'dayShift' | 'production' | 'sides' | 'awardCeremony' | 'buyMeal';
-type Activity = { id: ActivityId; remaining: number; role?: string; bold?: boolean };
+type Activity = { id: ActivityId; remaining: number; duration?: number; role?: string; bold?: boolean };
 
 export const activities: Record<ActivityId, { label: string; seconds: number; price: number; place?: PlaceId }> = {
   ...venueServices,
@@ -364,7 +364,7 @@ export function startActivity(c: Career, id: ActivityId, options: { role?: strin
     : activity.seconds;
   if (id === 'dayShift' && conflicts(c, c.minute, seconds / 60)) return c;
   if (id === 'rest') return skipSleep(c, seconds);
-  return { ...changeBalance(c, -activity.price, activity.label), foodStock: c.foodStock - (id === 'eat' ? mealStockCost : 0), activity: { id, remaining: seconds, ...options } };
+  return { ...changeBalance(c, -activity.price, activity.label), foodStock: c.foodStock - (id === 'eat' ? mealStockCost : 0), activity: { id, remaining: seconds, duration: seconds, ...options } };
 }
 
 function finishActivity(c: Career, activity: Activity): Career {
@@ -421,14 +421,19 @@ function skipSleep(c: Career, seconds: number): Career {
   return finishActivity({ ...next, second: end % 60 }, { id: 'rest', remaining: 0 });
 }
 
-export function tick(c: Career): Career {
+export function stepStationary(c: Career, seconds: number): Career {
   if (c.activity?.id === 'rest') return skipSleep(c, c.activity.remaining);
-  let next = c.second === 59 ? { ...advance(c, 1), second: 0 } : { ...c, second: c.second + 1 };
+  const elapsed = Math.min(seconds, 60 - c.second, c.activity?.remaining ?? 60);
+  const second = c.second + elapsed;
+  let next = second === 60 ? { ...advance(c, 1), second: 0 } : { ...c, second };
   if (next.second === 0) next = updateCondition(renewStaff(next));
-  if (next.activity) {
-    const activity = { ...next.activity, remaining: next.activity.remaining - 1 };
-    return activity.remaining ? { ...next, activity } : finishActivity(next, activity);
-  }
+  if (!next.activity) return next;
+  const activity = { ...next.activity, remaining: next.activity.remaining - elapsed };
+  return activity.remaining ? { ...next, activity } : finishActivity(next, activity);
+}
+
+export function tick(c: Career): Career {
+  let next = stepStationary(c, 1);
   if (!next.journey) return next;
   const journey = next.journey;
   const plan = journeyPlan(next.city, journey)!;
@@ -619,7 +624,7 @@ function validJourney(c: Career) {
 function validActivity(c: Career) {
   const a = c.activity;
   return a === null || !!a && Object.hasOwn(activities, a.id) && Number.isSafeInteger(a.remaining)
-    && a.remaining > 0 && (a.id !== 'apply' || typeof a.role === 'string' && !!roleById(a.role))
+    && a.remaining > 0 && (a.duration === undefined || Number.isSafeInteger(a.duration) && a.duration >= a.remaining) && (a.id !== 'apply' || typeof a.role === 'string' && !!roleById(a.role))
     && (a.id !== 'awardCeremony' || typeof a.role === 'string' && !!pendingAwardAtVenue(c, a.role) && a.remaining <= 4 * 3600)
     && (a.id !== 'production' || c.movieCast.some(cast => cast.work?.some(work => work.id === a.role
       && work.status === 'Confirmed' && workLocation(work) === c.location && a.remaining <= work.duration * 60)))
